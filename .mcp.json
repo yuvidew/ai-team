@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "trigger": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "trigger.dev@latest", "mcp"]
+    }
+  }
+}

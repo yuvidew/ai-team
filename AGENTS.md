@@ -102,3 +102,9 @@ Follow the pattern used by the "New bot" dialog (`src/components/bot-dialog.tsx`
 - **shadcn rules**: compose existing `components/ui` parts, use semantic colors, `gap-*` not `space-*`, `size-*` for equal dimensions, and no sizing classes on icons inside components. Run `bunx shadcn@latest docs <component>` before using one you haven't used yet.
 - **Docs first**: check `node_modules/next/dist/docs/` (e.g. `app/guides/forms.md`) and Context7 before using Next.js or library APIs.
 - **Verify before finishing**: run `bunx tsc --noEmit` and `bunx eslint <changed files>`. Use `bun` / `bunx` (the package manager is bun), and `bun add` for new dependencies.
+
+<!-- TRIGGER.DEV SKILLS START -->
+## Trigger.dev agent skills
+
+This project has Trigger.dev agent skills installed in `.agents/skills/`. Before writing or changing Trigger.dev code (background tasks, scheduled tasks, realtime, or chat.agent AI agents), load the most relevant skill: `trigger-authoring-chat-agent`, `trigger-authoring-tasks`, `trigger-chat-agent-advanced`, `trigger-cost-savings`, `trigger-getting-started`, `trigger-realtime-and-frontend`.
+<!-- TRIGGER.DEV SKILLS END -->
