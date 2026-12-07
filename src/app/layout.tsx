@@ -2,6 +2,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { shadcn } from "@clerk/ui/themes";
 
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -44,10 +45,13 @@ const RootLayout = ({ children }: LayoutProps<"/">) => {
           enableSystem
           disableTransitionOnChange
         >
-          <ClerkProvider appearance={{ theme: shadcn }}>
-            <TooltipProvider>{children}</TooltipProvider>
-            <Toaster />
-          </ClerkProvider>
+          {/* ClerkProvider reads request data, so it streams inside Suspense to keep the shell prerenderable. */}
+          <Suspense>
+            <ClerkProvider appearance={{ theme: shadcn }}>
+              <TooltipProvider>{children}</TooltipProvider>
+              <Toaster />
+            </ClerkProvider>
+          </Suspense>
         </ThemeProvider>
       </body>
     </html>

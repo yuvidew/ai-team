@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { ChatView } from "@/features/chats/_components/chat-view";
 import { ChatHeader } from "@/features/chats/_components/chat-header";
 import { getChat } from "@/features/chats/queries";
 
 /**
  * @component Chat
- * @description Awaits the dynamic route params (runtime data), loads the signed-in user's chat and renders its header; 404s when the chat is missing or not theirs.
+ * @description Awaits the dynamic route params (runtime data), loads the signed-in user's chat and renders its header and the streaming AI chat; 404s when the chat is missing or not theirs.
  */
 const Chat = async ({ params }: { params: Promise<{ chatId: string }> }) => {
   const { chatId } = await params;
@@ -14,7 +15,12 @@ const Chat = async ({ params }: { params: Promise<{ chatId: string }> }) => {
 
   if (!chat) notFound();
 
-  return <ChatHeader chat={chat} />;
+  return (
+    <div className="flex h-svh flex-col">
+      <ChatHeader chat={chat} />
+      <ChatView chatId={chat.id} />
+    </div>
+  );
 };
 
 /**
