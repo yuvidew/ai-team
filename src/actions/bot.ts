@@ -10,7 +10,8 @@ export type CreateBotResult =
   | { ok: true; id: string }
   | { ok: false; error: string };
 
-export async function createBot(input: unknown): Promise<CreateBotResult> {
+// Creates a bot plus its direct chat and chat member in one atomic batch.
+export const createBot = async (input: unknown): Promise<CreateBotResult> => {
   // Redirects to sign-in when there is no session.
   const { userId } = await requireAuth();
 
@@ -42,4 +43,4 @@ export async function createBot(input: unknown): Promise<CreateBotResult> {
   ]);
 
   return { ok: true, id: botId };
-}
+};

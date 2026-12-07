@@ -3,17 +3,19 @@ import { Suspense } from "react";
 
 import { requireUnauth } from "@/lib/auth-utils";
 
-async function SignUpGate() {
+/**
+ * @component SignUpPage
+ * @description Centered sign-up page (Clerk components render directly, so there is no feature folder).
+ */
+const SignUpPage = async () => {
   await requireUnauth();
-  return <SignUp />;
-}
-
-export default function SignUpPage() {
   return (
     <div className="flex min-h-screen items-center justify-center">
       <Suspense>
-        <SignUpGate />
+        <SignUp />
       </Suspense>
     </div>
   );
-}
+};
+
+export default SignUpPage;

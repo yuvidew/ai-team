@@ -35,6 +35,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { createBotSchema, type CreateBotInput } from "@/db/validators";
 
+// Quick-fill presets shown as chips; clicking one fills name, job and instructions.
 const SUGGESTIONS = [
   {
     name: "Ada",
@@ -62,12 +63,17 @@ const SUGGESTIONS = [
   },
 ];
 
-interface BotDialogProps {
+export interface BotDialogProps {
   /** Element that opens the dialog, e.g. a <Button>. */
   trigger: React.ReactElement;
 }
 
-function BotDialog({ trigger }: BotDialogProps) {
+/**
+ * @component BotDialog
+ * @description Dialog with a form to create a new bot (face, name, job, instructions) through the `createBot` server action.
+ * @param trigger Element that opens the dialog.
+ */
+export const BotDialog = ({ trigger }: BotDialogProps) => {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -82,14 +88,16 @@ function BotDialog({ trigger }: BotDialogProps) {
     },
   });
 
-  function handleOpenChange(next: boolean) {
+  // Opens/closes the dialog and resets the form with a fresh face on close.
+  const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) {
       form.reset({ name: "", job: "", instructions: "", avatar: nanoid() });
     }
-  }
+  };
 
-  function onSubmit(values: CreateBotInput) {
+  // Creates the bot via the server action, then closes and refreshes the page data.
+  const onSubmit = (values: CreateBotInput) => {
     startTransition(async () => {
       const result = await createBot(values);
 
@@ -102,7 +110,7 @@ function BotDialog({ trigger }: BotDialogProps) {
       handleOpenChange(false);
       router.refresh();
     });
-  }
+  };
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -249,7 +257,4 @@ function BotDialog({ trigger }: BotDialogProps) {
       </DialogContent>
     </Dialog>
   );
-}
-
-export { BotDialog };
-export type { BotDialogProps };
+};

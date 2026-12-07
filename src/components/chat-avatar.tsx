@@ -4,15 +4,26 @@ import Image from "next/image";
 
 import { cn } from "@/lib/utils";
 
+// DiceBear "gaze" style shared by every avatar.
 const style = new Style(gaze);
 
-interface ChatAvatarProps {
+export interface ChatAvatarProps {
   seed: string;
   animated?: boolean;
   className?: string;
 }
 
-function ChatAvatar({ seed, animated = false, className }: ChatAvatarProps) {
+/**
+ * @component ChatAvatar
+ * @description Renders a deterministic DiceBear face for a bot from its seed.
+ * @param seed Avatar seed (the bot's `avatar` column).
+ * @param animated Plays the avatar animation when true.
+ */
+export const ChatAvatar = ({
+  seed,
+  animated = false,
+  className,
+}: ChatAvatarProps) => {
   const src = new Avatar(style, {
     seed,
     animation: animated,
@@ -28,7 +39,4 @@ function ChatAvatar({ seed, animated = false, className }: ChatAvatarProps) {
       className={cn("size-8 shrink-0 rounded-full", className)}
     />
   );
-}
-
-export { ChatAvatar };
-export type { ChatAvatarProps };
+};

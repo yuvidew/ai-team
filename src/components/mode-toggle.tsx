@@ -12,7 +12,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
-export function ModeToggle() {
+/**
+ * @component ModeToggle
+ * @description Dropdown button to switch between light, dark and system themes.
+ */
+export const ModeToggle = () => {
   const { setTheme } = useTheme()
 
   return (
