@@ -1,6 +1,7 @@
 import "server-only";
 
 import { asc, desc, eq } from "drizzle-orm";
+import { cache } from "react";
 
 import { db } from "@/db";
 import { chats } from "@/db/schema";
@@ -17,7 +18,8 @@ export interface SidebarChat {
 
 // Lists the signed-in user's chats, newest activity first. Scoped to the Clerk userId
 // from the session (never from the client). Group chats fall back to their first bot.
-export const getUserChats = async (): Promise<SidebarChat[]> => {
+// Wrapped in cache() so the sidebar list and the search dialog share one DB query per request.
+export const getUserChats = cache(async (): Promise<SidebarChat[]> => {
   const { userId } = await requireAuth();
 
   const rows = await db.query.chats.findMany({
@@ -46,4 +48,4 @@ export const getUserChats = async (): Promise<SidebarChat[]> => {
       lastMessageAt: chat.lastMessageAt,
     };
   });
-};
+});
