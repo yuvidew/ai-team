@@ -1,0 +1,20 @@
+# Agent tooling
+.claude
+.agents
+.firecrawl
+
+# Dependencies and build output
+node_modules
+.next
+out
+tsconfig.tsbuildinfo
+
+# Secrets and local env
+.env*
+
+# VCS and misc
+.git
+.gitignore
+.dockerignore
+Dockerfile*
+*.log
