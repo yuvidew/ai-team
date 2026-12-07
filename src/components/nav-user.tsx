@@ -20,7 +20,8 @@ const userButtonAppearance = {
     userButtonTrigger: {
       width: "100%",
       height: "100%",
-      padding: "0.5rem",
+      // Padding/name visibility come from CSS vars so the collapsed sidebar can shrink this to a 32px avatar-only button.
+      padding: "var(--nav-user-padding, 0.5rem)",
       borderRadius: "calc(var(--radius) - 2px)",
       boxShadow: "none",
       justifyContent: "space-between",
@@ -41,6 +42,7 @@ const userButtonAppearance = {
       color: "inherit",
       fontSize: "0.875rem",
       fontWeight: "inherit",
+      display: "var(--nav-user-name-display, block)",
       overflow: "hidden",
       textOverflow: "ellipsis",
       whiteSpace: "nowrap",
@@ -55,7 +57,11 @@ const userButtonAppearance = {
 export const NavUser = () => {
   return (
     // The button shell supplies the hover/active styling; the UserButton trigger fills it.
-    <SidebarMenuButton size="lg" className="p-0" render={<div />}>
+    <SidebarMenuButton
+      size="lg"
+      className="p-0 group-data-[collapsible=icon]:[--nav-user-name-display:none] group-data-[collapsible=icon]:[--nav-user-padding:0.25rem]"
+      render={<div />}
+    >
       <UserButton showName appearance={userButtonAppearance} />
     </SidebarMenuButton>
   );

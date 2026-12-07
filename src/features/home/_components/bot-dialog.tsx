@@ -1,14 +1,24 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ShuffleIcon } from "lucide-react";
+import { ShuffleIcon, Trash2Icon } from "lucide-react";
 import { nanoid } from "nanoid";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 
-import { createBot } from "@/actions/bot";
+import { createBot, deleteBot, updateBot } from "@/actions/bot";
 import { ChatAvatar } from "@/components/chat-avatar";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -63,7 +73,18 @@ const SUGGESTIONS = [
   },
 ];
 
+// An existing bot's editable fields; passing one switches the dialog to edit mode.
+export interface EditableBot {
+  id: string;
+  name: string;
+  job: string;
+  instructions: string | null;
+  avatar: string;
+}
+
 export interface BotDialogProps {
+  /** When set, the dialog edits this bot instead of creating a new one. */
+  bot?: EditableBot;
   /** Element that opens the dialog, e.g. a <Button>. */
   trigger?: React.ReactElement;
   /** Controlled open state; use when opening from elsewhere (e.g. a dropdown item). */
@@ -73,12 +94,14 @@ export interface BotDialogProps {
 
 /**
  * @component BotDialog
- * @description Dialog with a form to create a new bot (face, name, job, instructions) through the `createBot` server action.
+ * @description Dialog with a form to create a bot (face, name, job, instructions) through `createBot`, or to edit an existing one through `updateBot` when `bot` is given.
+ * @param bot Existing bot to edit; omit to create.
  * @param trigger Element that opens the dialog (omit when controlling it with `open`).
  * @param open Optional controlled open state.
  * @param onOpenChange Called when the controlled dialog wants to open or close.
  */
 export const BotDialog = ({
+  bot,
   trigger,
   open: openProp,
   onOpenChange,
@@ -86,6 +109,9 @@ export const BotDialog = ({
   const router = useRouter();
   const [internalOpen, setInternalOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
+  // Delete confirmation state and its own pending flag (separate from the save transition).
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [isDeleting, startDeleteTransition] = useTransition();
 
   // Falls back to internal state when the parent does not control the dialog.
   const open = openProp ?? internalOpen;
@@ -94,36 +120,68 @@ export const BotDialog = ({
     onOpenChange?.(next);
   };
 
+  // Initial form values: the bot's current details when editing, else blank with a fresh face.
+  const getDefaults = (): CreateBotInput => ({
+    name: bot?.name ?? "",
+    job: bot?.job ?? "",
+    instructions: bot?.instructions ?? "",
+    avatar: bot?.avatar ?? nanoid(),
+  });
+
   const form = useForm<CreateBotInput>({
     resolver: zodResolver(createBotSchema),
-    defaultValues: {
-      name: "",
-      job: "",
-      instructions: "",
-      avatar: nanoid(),
-    },
+    defaultValues: getDefaults(),
   });
 
   // Opens/closes the dialog and resets the form with a fresh face on close.
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) {
-      form.reset({ name: "", job: "", instructions: "", avatar: nanoid() });
+      form.reset(getDefaults());
     }
   };
 
-  // Creates the bot via the server action, then closes and refreshes the page data.
+  // Creates or updates the bot via the server action, then closes and refreshes the page data.
   const onSubmit = (values: CreateBotInput) => {
     startTransition(async () => {
-      const result = await createBot(values);
+      const result = bot ? await updateBot(bot.id, values) : await createBot(values);
 
       if (!result.ok) {
-        toast.add({ title: "Couldn't create bot", description: result.error });
+        toast.add({
+          title: bot ? "Couldn't update bot" : "Couldn't create bot",
+          description: result.error,
+        });
         return;
       }
 
-      toast.add({ title: "Bot created", description: values.name });
-      handleOpenChange(false);
+      toast.add({ title: bot ? "Bot updated" : "Bot created", description: values.name });
+      if (bot) {
+        // Closes without resetting, so the form keeps the saved values as the new baseline.
+        setOpen(false);
+        form.reset(values);
+      } else {
+        handleOpenChange(false);
+      }
+      router.refresh();
+    });
+  };
+
+  // Deletes the bot after confirmation, then leaves its (now gone) chat for the home page.
+  const onDelete = () => {
+    if (!bot) return;
+
+    startDeleteTransition(async () => {
+      const result = await deleteBot(bot.id);
+
+      if (!result.ok) {
+        toast.add({ title: "Couldn't delete bot", description: result.error });
+        return;
+      }
+
+      toast.add({ title: "Bot deleted", description: bot.name });
+      setConfirmOpen(false);
+      setOpen(false);
+      router.push("/");
       router.refresh();
     });
   };
@@ -133,9 +191,11 @@ export const BotDialog = ({
       {trigger && <DialogTrigger render={trigger} />}
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>New bot</DialogTitle>
+          <DialogTitle>{bot ? "Edit bot" : "New bot"}</DialogTitle>
           <DialogDescription>
-            Give it a face, a name, and a job to do.
+            {bot
+              ? "Change its face, name, job, or instructions."
+              : "Give it a face, a name, and a job to do."}
           </DialogDescription>
         </DialogHeader>
 
@@ -144,8 +204,9 @@ export const BotDialog = ({
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex flex-col gap-4"
         >
+          {/* Presets only make sense when creating. */}
           <div className="flex flex-wrap gap-2">
-            {SUGGESTIONS.map(({ name, job, instructions }) => (
+            {!bot && SUGGESTIONS.map(({ name, job, instructions }) => (
               <Button
                 key={job}
                 type="button"
@@ -262,15 +323,52 @@ export const BotDialog = ({
         </form>
 
         <DialogFooter>
+          {bot && (
+            <Button
+              type="button"
+              variant="destructive"
+              className="sm:mr-auto"
+              disabled={isPending || isDeleting}
+              onClick={() => setConfirmOpen(true)}
+            >
+              <Trash2Icon data-icon="inline-start" />
+              Delete
+            </Button>
+          )}
           <DialogClose render={<Button type="button" variant="outline" />}>
             Cancel
           </DialogClose>
           <Button type="submit" form="bot-form" disabled={isPending}>
             {isPending && <Spinner data-icon="inline-start" />}
-            Create bot
+            {bot ? "Save changes" : "Create bot"}
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      {bot && (
+        <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete {bot.name}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This permanently deletes the bot and its direct chat. This
+                can&apos;t be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                disabled={isDeleting}
+                onClick={onDelete}
+              >
+                {isDeleting && <Spinner data-icon="inline-start" />}
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </Dialog>
   );
 };

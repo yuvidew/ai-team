@@ -1,17 +1,22 @@
+import { cookies } from "next/headers";
 import { Suspense } from "react";
 
 import { AppSidebar } from "@/components/app-sidebar";
-import { SidebarChatSearch } from "@/components/sidebar-chat-search";
 import { SidebarChatList } from "@/components/sidebar-chat-list";
+import { SidebarChatSearch } from "@/components/sidebar-chat-search";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 
 /**
- * @component DashboardLayout
- * @description Layout for the (dashboard) route group: wraps pages in the sidebar provider with the app sidebar.
+ * @component DashboardShell
+ * @description Reads the `sidebar_state` cookie (written by SidebarProvider) so the sidebar renders open/collapsed as the user left it. Reading cookies is dynamic, so this runs inside Suspense.
  */
-const DashboardLayout = ({ children }: { children: React.ReactNode }) => {
+const DashboardShell = async ({ children }: { children: React.ReactNode }) => {
+  const cookieStore = await cookies();
+  // No cookie yet (first visit) means open; the cookie stores "true" or "false".
+  const defaultOpen = cookieStore.get("sidebar_state")?.value !== "false";
+
   return (
-    <SidebarProvider>
+    <SidebarProvider defaultOpen={defaultOpen}>
       <AppSidebar
         search={
           <Suspense>
@@ -26,6 +31,18 @@ const DashboardLayout = ({ children }: { children: React.ReactNode }) => {
       </AppSidebar>
       <SidebarInset>{children}</SidebarInset>
     </SidebarProvider>
+  );
+};
+
+/**
+ * @component DashboardLayout
+ * @description Layout for the (dashboard) route group: wraps pages in the sidebar provider with the app sidebar, restoring its persisted state.
+ */
+const DashboardLayout = ({ children }: { children: React.ReactNode }) => {
+  return (
+    <Suspense>
+      <DashboardShell>{children}</DashboardShell>
+    </Suspense>
   );
 };
 

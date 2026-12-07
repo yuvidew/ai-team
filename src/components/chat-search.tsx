@@ -56,11 +56,12 @@ export const ChatSearch = ({ chats }: ChatSearchProps) => {
       <Button
         variant="outline"
         onClick={() => setOpen(true)}
-        className="h-8 w-full min-w-0 justify-start rounded-lg border-input bg-transparent px-2.5 py-1 text-base font-normal text-muted-foreground transition-colors md:text-sm dark:bg-input/30"
+        // In collapsed icon mode it shrinks to a 32px icon-only ghost button (no border/fill), matching the other sidebar buttons.
+        className="h-8 w-full min-w-0 justify-start rounded-lg border-input bg-transparent px-2.5 py-1 text-base font-normal text-muted-foreground transition-colors group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0! group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:text-foreground dark:group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:hover:bg-muted dark:group-data-[collapsible=icon]:hover:bg-muted/50 md:text-sm dark:bg-input/30"
       >
         <SearchIcon data-icon="inline-start" />
-        Search
-        <KbdGroup className="ml-auto">
+        <span className="group-data-[collapsible=icon]:hidden">Search</span>
+        <KbdGroup className="ml-auto group-data-[collapsible=icon]:hidden">
           <Kbd>⌘</Kbd>
           <Kbd>K</Kbd>
         </KbdGroup>

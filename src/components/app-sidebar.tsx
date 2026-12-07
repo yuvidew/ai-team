@@ -19,12 +19,13 @@ import {
   SidebarHeader,
   SidebarMenu,
   SidebarMenuItem,
+  SidebarRail,
 } from "@/components/ui/sidebar";
 import { BotDialog } from "@/features/home/_components/bot-dialog";
 
 /**
  * @component AppSidebar
- * @description Application sidebar. The header has a plus menu (new bot / group chat) and a chat search button; the footer shows the signed-in user via NavUser.
+ * @description Application sidebar. The header has a plus menu (new bot / group chat) and a chat search button; the footer shows the signed-in user via NavUser. Collapses to an icon rail (every section stays visible as a 32px button).
  */
 export interface AppSidebarProps {
   // Server-rendered search button, shown in the header below the create menu.
@@ -38,9 +39,9 @@ export const AppSidebar = ({ search, children }: AppSidebarProps) => {
   const [botDialogOpen, setBotDialogOpen] = useState(false);
 
   return (
-    <Sidebar>
+    <Sidebar collapsible="icon">
       <SidebarHeader className="flex flex-col gap-2">
-        <div className="flex justify-end">
+        <div className="flex justify-end group-data-[collapsible=icon]:justify-center">
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -78,6 +79,9 @@ export const AppSidebar = ({ search, children }: AppSidebarProps) => {
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
+
+      {/* Drag/click strip on the sidebar edge that toggles collapsed icon mode. */}
+      <SidebarRail />
     </Sidebar>
   );
 };

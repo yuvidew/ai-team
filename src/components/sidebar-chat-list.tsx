@@ -1,12 +1,11 @@
 import { formatDistanceToNowStrict } from "date-fns";
-import Link from "next/link";
 
 import { ChatAvatar } from "@/components/chat-avatar";
+import { SidebarChatLink } from "@/components/sidebar-chat-link";
 import {
   SidebarGroup,
   SidebarGroupContent,
   SidebarMenu,
-  SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { getUserChats } from "@/queries/bots";
@@ -26,12 +25,9 @@ export const SidebarChatList = async () => {
         <SidebarMenu>
           {chats.map((chat) => (
             <SidebarMenuItem key={chat.id}>
-              <SidebarMenuButton
-                size="lg"
-                render={<Link href={`/chats/${chat.id}`} />}
-              >
+              <SidebarChatLink chatId={chat.id} name={chat.name}>
                 <ChatAvatar seed={chat.avatar} />
-                <div className="grid flex-1 text-left text-sm leading-tight">
+                <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-medium">{chat.name}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">
@@ -44,7 +40,7 @@ export const SidebarChatList = async () => {
                     </span>
                   )}
                 </div>
-              </SidebarMenuButton>
+              </SidebarChatLink>
             </SidebarMenuItem>
           ))}
         </SidebarMenu>

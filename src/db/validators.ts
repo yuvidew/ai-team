@@ -21,4 +21,7 @@ export const createBotSchema = insertBotSchema.pick({
   avatar: true,
 });
 
+/** Editing a bot changes the same user-provided fields as creating one. */
+export const updateBotSchema = createBotSchema;
+
 export type CreateBotInput = z.input<typeof createBotSchema>;
