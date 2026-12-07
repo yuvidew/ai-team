@@ -1,7 +1,8 @@
 "use server";
 
 import { db } from "@/db";
-import { bots } from "@/db/schema";
+import { nanoid } from "nanoid";
+import { bots, chatMembers, chats } from "@/db/schema";
 import { createBotSchema } from "@/db/validators";
 import { requireAuth } from "@/lib/auth-utils";
 
@@ -23,10 +24,22 @@ export async function createBot(input: unknown): Promise<CreateBotResult> {
 
   const { instructions, ...rest } = parsed.data;
 
-  const [bot] = await db
-    .insert(bots)
-    .values({ ...rest, instructions: instructions || null, userId })
-    .returning({ id: bots.id });
+  // IDs are generated up front so the three inserts can run in one batch
+  // (a single atomic round trip on neon-http).
+  const botId = nanoid();
+  const chatId = nanoid();
 
-  return { ok: true, id: bot.id };
+  await db.batch([
+    db.insert(bots).values({
+      ...rest,
+      id: botId,
+      instructions: instructions || null,
+      userId,
+    }),
+    // Direct chat: no name, it displays the bot's name.
+    db.insert(chats).values({ id: chatId, userId, kind: "direct" }),
+    db.insert(chatMembers).values({ chatId, botId }),
+  ]);
+
+  return { ok: true, id: botId };
 }
