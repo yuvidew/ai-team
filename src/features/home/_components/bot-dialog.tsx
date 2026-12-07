@@ -65,18 +65,34 @@ const SUGGESTIONS = [
 
 export interface BotDialogProps {
   /** Element that opens the dialog, e.g. a <Button>. */
-  trigger: React.ReactElement;
+  trigger?: React.ReactElement;
+  /** Controlled open state; use when opening from elsewhere (e.g. a dropdown item). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
  * @component BotDialog
  * @description Dialog with a form to create a new bot (face, name, job, instructions) through the `createBot` server action.
- * @param trigger Element that opens the dialog.
+ * @param trigger Element that opens the dialog (omit when controlling it with `open`).
+ * @param open Optional controlled open state.
+ * @param onOpenChange Called when the controlled dialog wants to open or close.
  */
-export const BotDialog = ({ trigger }: BotDialogProps) => {
+export const BotDialog = ({
+  trigger,
+  open: openProp,
+  onOpenChange,
+}: BotDialogProps) => {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
+
+  // Falls back to internal state when the parent does not control the dialog.
+  const open = openProp ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    setInternalOpen(next);
+    onOpenChange?.(next);
+  };
 
   const form = useForm<CreateBotInput>({
     resolver: zodResolver(createBotSchema),
@@ -114,7 +130,7 @@ export const BotDialog = ({ trigger }: BotDialogProps) => {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={trigger} />
+      {trigger && <DialogTrigger render={trigger} />}
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New bot</DialogTitle>

@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # CLAUDE.md
 
 Instructions for Claude Code when working in this repository.

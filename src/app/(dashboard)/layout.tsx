@@ -1,4 +1,7 @@
+import { Suspense } from "react";
+
 import { AppSidebar } from "@/components/app-sidebar";
+import { SidebarChatList } from "@/components/sidebar-chat-list";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 
 /**
@@ -8,7 +11,12 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 const DashboardLayout = ({ children }: { children: React.ReactNode }) => {
   return (
     <SidebarProvider>
-      <AppSidebar />
+      <AppSidebar>
+        {/* requireAuth reads cookies, so the list must sit inside Suspense. */}
+        <Suspense>
+          <SidebarChatList />
+        </Suspense>
+      </AppSidebar>
       <SidebarInset>{children}</SidebarInset>
     </SidebarProvider>
   );

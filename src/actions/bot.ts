@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/db";
+import { revalidatePath } from "next/cache";
 import { nanoid } from "nanoid";
 import { bots, chatMembers, chats } from "@/db/schema";
 import { createBotSchema } from "@/db/validators";
@@ -41,6 +42,9 @@ export const createBot = async (input: unknown): Promise<CreateBotResult> => {
     db.insert(chats).values({ id: chatId, userId, kind: "direct" }),
     db.insert(chatMembers).values({ chatId, botId }),
   ]);
+
+  // Re-renders the dashboard layout so the sidebar chat list picks up the new chat.
+  revalidatePath("/", "layout");
 
   return { ok: true, id: botId };
 };
