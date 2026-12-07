@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import type { UIMessage } from "ai";
 import { ArrowDownIcon, DownloadIcon } from "lucide-react";
@@ -24,15 +25,40 @@ export type ConversationContentProps = ComponentProps<
   typeof StickToBottom.Content
 >;
 
+// Renders the shadcn ScrollArea and hands its viewport to use-stick-to-bottom as the scroll element.
 export const ConversationContent = ({
   className,
+  children,
   ...props
-}: ConversationContentProps) => (
-  <StickToBottom.Content
-    className={cn("flex flex-col gap-8 p-4", className)}
-    {...props}
-  />
-);
+}: ConversationContentProps) => {
+  const context = useStickToBottomContext();
+  const { scrollRef, contentRef } = context;
+
+  const setContent = useCallback(
+    (el: HTMLDivElement | null) => {
+      contentRef(el);
+      scrollRef(
+        (el?.closest('[data-slot="scroll-area-viewport"]') as HTMLElement | null) ?? null
+      );
+    },
+    [contentRef, scrollRef]
+  );
+
+  return (
+    // The wrapper pins the scroll area to the conversation box so its viewport gets a fixed height.
+    <div className="absolute inset-0">
+      <ScrollArea className="size-full">
+        <div
+          ref={setContent}
+          className={cn("flex flex-col gap-8 p-4", className)}
+          {...props}
+        >
+          {typeof children === "function" ? children(context) : children}
+        </div>
+      </ScrollArea>
+    </div>
+  );
+};
 
 export type ConversationEmptyStateProps = ComponentProps<"div"> & {
   title?: string;

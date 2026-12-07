@@ -1,7 +1,9 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport } from "ai";
+import { useLoadTranscript, useTriggerChatTransport } from "@trigger.dev/sdk/chat/react";
+import type { TriggerChatTransport } from "@trigger.dev/sdk/chat";
+import type { UIMessage } from "ai";
 import { useState } from "react";
 
 import {
@@ -21,16 +23,45 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
 } from "@/components/ai-elements/prompt-input";
+import { loadTranscript, mintChatAccessToken, startChatSession } from "@/actions/chat";
+import type { aiChat } from "@/trigger/chat";
 
 /**
  * @component ChatView
- * @description Streaming AI chat for one chat id: message list plus prompt box. Messages live in client state only.
- * @param chatId Sent with each request so the route can load the bot.
+ * @description Loads the saved transcript for one chat id, then renders the live chat once it is ready.
+ * @param chatId Chat whose transcript and Trigger session are used.
  */
 export const ChatView = ({ chatId }: { chatId: string }) => {
+  const transport = useTriggerChatTransport<typeof aiChat>({
+    task: "ai-chat",
+    accessToken: ({ chatId }) => mintChatAccessToken(chatId),
+    startSession: ({ chatId, clientData }) => startChatSession({ chatId, clientData }),
+  });
+  const { messages, isLoading } = useLoadTranscript(chatId, loadTranscript, { transport });
+
+  if (isLoading) return null;
+  return <ChatPanel key={chatId} chatId={chatId} initialMessages={messages} transport={transport} />;
+};
+
+/**
+ * @component ChatPanel
+ * @description Streaming AI chat: message list plus prompt box, seeded with the saved transcript.
+ */
+const ChatPanel = ({
+  chatId,
+  initialMessages,
+  transport,
+}: {
+  chatId: string;
+  initialMessages: UIMessage[];
+  transport: TriggerChatTransport;
+}) => {
   const [input, setInput] = useState("");
   const { messages, sendMessage, status, stop } = useChat({
-    transport: new DefaultChatTransport({ api: "/api/chat", body: { chatId } }),
+    id: chatId,
+    messages: initialMessages,
+    transport,
+    resume: initialMessages.length > 0,
   });
 
   return (

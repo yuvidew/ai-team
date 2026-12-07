@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 
@@ -5,6 +6,9 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarChatList } from "@/components/sidebar-chat-list";
 import { SidebarChatSearch } from "@/components/sidebar-chat-search";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+
+// Tab title for every dashboard page; the favicon comes from app/icon.svg.
+export const metadata: Metadata = { title: "AI Teams" };
 
 /**
  * @component DashboardShell
