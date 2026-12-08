@@ -22,7 +22,9 @@ export const getChatDesktopUrl = async (
 
   try {
     return { ok: true, url: await getBotVncUrl(sandboxId) };
-  } catch {
+  } catch (error) {
+    // Surfaces the real cause (e.g. missing DAYTONA_API_KEY) in the runtime logs instead of hiding it.
+    console.error("getChatDesktopUrl failed", error);
     return { ok: false, error: "Couldn't start the desktop" };
   }
 };
