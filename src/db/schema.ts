@@ -24,7 +24,7 @@ export const bots = pgTable(
     job: text("job").notNull(),
     // How it should go about the job
     instructions: text("instructions"),
-    // Third-party sandbox ID, created lazily later
+    // Third-party (Daytona) sandbox ID, created together with the bot
     sandboxId: text("sandbox_id"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },

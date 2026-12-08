@@ -3,7 +3,7 @@
 import { useChat } from "@ai-sdk/react";
 import { useLoadTranscript, useTriggerChatTransport } from "@trigger.dev/sdk/chat/react";
 import type { TriggerChatTransport } from "@trigger.dev/sdk/chat";
-import type { UIMessage } from "ai";
+import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import { useState } from "react";
 
 import {
@@ -23,8 +23,43 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
 } from "@/components/ai-elements/prompt-input";
+import { Trace } from "@/components/ui/trace";
 import { loadTranscript, mintChatAccessToken, startChatSession } from "@/actions/chat";
 import type { aiChat } from "@/trigger/chat";
+import { ScreenshotPreview, ToolCallRow, type ToolPart } from "./tool-call";
+
+// A message part regrouped for display: text, a run of tool calls, or a shown screenshot.
+type Segment =
+  | { kind: "text"; text: string }
+  | { kind: "tools"; parts: ToolPart[] }
+  | { kind: "screen"; part: ToolPart };
+
+// Groups message parts so consecutive tool calls share one Trace; text and screenshots end a run.
+const groupParts = (parts: UIMessage["parts"]): Segment[] => {
+  const segments: Segment[] = [];
+  let run: ToolPart[] = [];
+  // Closes the current run of tool calls, if any.
+  const flush = () => {
+    if (run.length) segments.push({ kind: "tools", parts: run });
+    run = [];
+  };
+
+  for (const part of parts) {
+    if (part.type === "text") {
+      flush();
+      segments.push({ kind: "text", text: part.text });
+    } else if (isToolUIPart(part)) {
+      run.push(part);
+      // The screenshot sits right under the row that produced it.
+      if (getToolName(part) === "showScreen" && part.state === "output-available") {
+        flush();
+        segments.push({ kind: "screen", part });
+      }
+    }
+  }
+  flush();
+  return segments;
+};
 
 /**
  * @component ChatView
@@ -71,11 +106,23 @@ const ChatPanel = ({
           {messages.map((message) => (
             <Message key={message.id} from={message.role}>
               <MessageContent>
-                {message.parts.map((part, i) =>
-                  part.type === "text" ? (
-                    <MessageResponse key={i}>{part.text}</MessageResponse>
-                  ) : null,
-                )}
+                {groupParts(message.parts).map((segment, i) => {
+                  switch (segment.kind) {
+                    case "text":
+                      return <MessageResponse key={i}>{segment.text}</MessageResponse>;
+                    // One Trace per run of consecutive tool calls.
+                    case "tools":
+                      return (
+                        <Trace key={i}>
+                          {segment.parts.map((part) => (
+                            <ToolCallRow key={part.toolCallId} part={part} />
+                          ))}
+                        </Trace>
+                      );
+                    case "screen":
+                      return <ScreenshotPreview key={i} part={segment.part} />;
+                  }
+                })}
               </MessageContent>
             </Message>
           ))}

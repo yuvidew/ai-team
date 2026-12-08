@@ -8,6 +8,7 @@ import { nanoid } from "nanoid";
 import { bots, chatMembers, chats } from "@/db/schema";
 import { createBotSchema, updateBotSchema } from "@/db/validators";
 import { requireAuth } from "@/lib/auth-utils";
+import { createBotSandbox, deleteBotSandbox } from "@/lib/daytona";
 
 export type CreateBotResult =
   | { ok: true; id: string }
@@ -33,17 +34,32 @@ export const createBot = async (input: unknown): Promise<CreateBotResult> => {
   const botId = nanoid();
   const chatId = nanoid();
 
-  await db.batch([
-    db.insert(bots).values({
-      ...rest,
-      id: botId,
-      instructions: instructions || null,
-      userId,
-    }),
-    // Direct chat: no name, it displays the bot's name.
-    db.insert(chats).values({ id: chatId, userId, kind: "direct" }),
-    db.insert(chatMembers).values({ chatId, botId }),
-  ]);
+  // The sandbox is requested first so its id can be stored with the bot row.
+  let sandboxId: string;
+  try {
+    sandboxId = await createBotSandbox(botId);
+  } catch {
+    return { ok: false, error: "Couldn't create the bot's sandbox" };
+  }
+
+  try {
+    await db.batch([
+      db.insert(bots).values({
+        ...rest,
+        id: botId,
+        instructions: instructions || null,
+        userId,
+        sandboxId,
+      }),
+      // Direct chat: no name, it displays the bot's name.
+      db.insert(chats).values({ id: chatId, userId, kind: "direct" }),
+      db.insert(chatMembers).values({ chatId, botId }),
+    ]);
+  } catch (error) {
+    // Avoid leaking an orphaned sandbox when the DB write fails.
+    await deleteBotSandbox(sandboxId).catch(() => {});
+    throw error;
+  }
 
   // Re-renders the dashboard layout so the sidebar chat list picks up the new chat.
   revalidatePath("/", "layout");
@@ -95,9 +111,18 @@ export const deleteBot = async (botId: string): Promise<DeleteBotResult> => {
   // Ownership check first: the batch below must never touch another user's data.
   const bot = await db.query.bots.findFirst({
     where: and(eq(bots.id, botId), eq(bots.userId, userId)),
-    columns: { id: true },
+    columns: { id: true, sandboxId: true },
   });
   if (!bot) return { ok: false, error: "Bot not found" };
+
+  // Sandbox goes first: if it can't be deleted the bot stays, so nothing is orphaned.
+  if (bot.sandboxId) {
+    try {
+      await deleteBotSandbox(bot.sandboxId);
+    } catch {
+      return { ok: false, error: "Couldn't delete the bot's sandbox" };
+    }
+  }
 
   await db.batch([
     db.delete(chats).where(
