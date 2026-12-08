@@ -14,6 +14,13 @@
       "source": "vercel/ai",
       "sourceType": "github"
     },
+    "daytona": {
+      "commit": "8188f86e21362eec49250ece96a49d9cd73107ea",
+      "computedHash": "d1f1ba40686af7e10272f7dfe8f6568a32fa153353d75ad2814636f32ff63f6e",
+      "skillPath": "skills/daytona/SKILL.md",
+      "source": "daytona/skills",
+      "sourceType": "github"
+    },
     "migrate-ai-sdk-v6-to-v7": {
       "commit": "4c554947927cca11db804c6d0bb7885b67063177",
       "computedHash": "1b2e1de680feb538876987eaa8bbbb137c697a6eb841e38f8bd0d6a7dd5b19d3",
