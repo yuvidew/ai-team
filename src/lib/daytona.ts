@@ -34,3 +34,19 @@ export const getBotSandbox = async (sandboxId: string): Promise<BotSandbox> => {
   if (sandbox.state !== "started") await sandbox.start(120);
   return sandbox;
 };
+
+// Port noVNC listens on once `computerUse.start()` has run.
+const NOVNC_PORT = 6080;
+
+// Starts the bot's desktop and returns a signed, iframe-embeddable noVNC URL (valid for one hour).
+export const getBotVncUrl = async (sandboxId: string) => {
+  const sandbox = await getBotSandbox(sandboxId);
+  await sandbox.computerUse.start();
+  const { url } = await sandbox.getSignedPreviewUrl(NOVNC_PORT, 3600);
+  const vnc = new URL("vnc.html", url.endsWith("/") ? url : `${url}/`);
+  // Connect immediately and scale the remote screen to the iframe size.
+  vnc.searchParams.set("autoconnect", "true");
+  vnc.searchParams.set("resize", "scale");
+  vnc.searchParams.set("reconnect", "true");
+  return vnc.toString();
+};

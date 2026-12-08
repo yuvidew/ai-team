@@ -108,3 +108,10 @@ Follow the pattern used by the "New bot" dialog (`src/components/bot-dialog.tsx`
 
 This project has Trigger.dev agent skills installed in `.agents/skills/`. Before writing or changing Trigger.dev code (background tasks, scheduled tasks, realtime, or chat.agent AI agents), load the most relevant skill: `trigger-authoring-chat-agent`, `trigger-authoring-tasks`, `trigger-chat-agent-advanced`, `trigger-cost-savings`, `trigger-getting-started`, `trigger-realtime-and-frontend`.
 <!-- TRIGGER.DEV SKILLS END -->
+
+## Deployment (Vercel)
+
+- Project `ai-teams` lives in the Vercel team `yuvrajs-projects`. Add or change env vars with the Vercel MCP tools (`create_project_env` with `upsert`), not by hand.
+- Keep secrets `sensitive` (production and preview only; Vercel doesn't allow sensitive vars in `development`). Never print secret values in chat or commit them.
+- **`TRIGGER_SECRET_KEY` differs per environment.** The deployed app needs the Trigger.dev production key (`tr_prod_...`), not the dev key (`tr_dev_...`) in `.env.local`. Never copy it from `.env.local` to Vercel; ask the user for the production key.
+- `.env.local` holds dev-only values that must not go to Vercel: `NEON_*` (dev branch info) and `DATABASE_URL_UNPOOLED` (only used by `drizzle-kit`).
