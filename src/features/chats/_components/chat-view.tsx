@@ -32,6 +32,7 @@ import {
 } from "@/components/ai-elements/prompt-input";
 import { ChatAvatar } from "@/components/chat-avatar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { Trace } from "@/components/ui/trace";
 import { loadTranscript, mintChatAccessToken, startChatSession } from "@/actions/chat";
@@ -250,11 +251,37 @@ const ChatPanel = ({
                   )
               : undefined;
 
+            // Group chats only: the bot a user message was addressed to, shown as a badge before the text.
+            const addressee =
+              kind === "group" && message.role === "user"
+                ? bots.find(
+                    (b) =>
+                      b.id ===
+                      ((message.metadata as MessageMeta | undefined)?.botId ?? picks[userCount - 1]),
+                  )
+                : undefined;
+
+            const segments = groupParts(message.parts);
+            // The addressee badge sits inline at the start of the first text, like an @-mention.
+            const firstTextIndex = segments.findIndex((seg) => seg.kind === "text");
+
             const content = (
               <MessageContent>
-                {groupParts(message.parts).map((segment, i) => {
+                {segments.map((segment, i) => {
                   switch (segment.kind) {
                     case "text":
+                      if (addressee && i === firstTextIndex) {
+                        return (
+                          <p key={i} className="whitespace-pre-wrap gap-x-1">
+                            <Badge variant="outline" className="mr-2.5 max-w-40 align-middle">
+                              <ChatAvatar seed={addressee.avatar} className="size-3.5" />
+                              {/* Long names are cut off with an ellipsis inside the badge. */}
+                              <span className="truncate">{addressee.name}</span>
+                            </Badge> {" "}
+                            {segment.text}
+                          </p>
+                        );
+                      }
                       return <MessageResponse key={i}>{segment.text}</MessageResponse>;
                     // One Trace per run of consecutive tool calls.
                     case "tools":
