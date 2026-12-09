@@ -1,16 +1,28 @@
 import { Daytona } from "@daytona/sdk";
 
+import { MEMORY_FILE } from "@/lib/bot-prompt";
+
 // Single Daytona client; reads DAYTONA_API_KEY / DAYTONA_API_URL from the environment.
 // The configured URL (app.daytona.io/api) is the v0 platform, so the SDK's `daytona.v0` namespace is used.
 // No "server-only" import on purpose: the Trigger.dev worker imports this file too.
 const daytona = new Daytona();
 
-// Provisions one sandbox for a bot and returns its id. Nothing is run on it.
+// Provisions one sandbox for a bot and returns its id, seeded with a blank memory file.
 export const createBotSandbox = async (botId: string) => {
   const sandbox = await daytona.v0.create({
     name: `bot-${botId}`,
     labels: { botId },
   });
+  try {
+    // Blank on purpose: the bot fills it in over time (see the Memory section of its instructions).
+    // A shell command, not fs.uploadFile: uploads need `form-data`, which the Next.js server runtime can't load.
+    const res = await sandbox.process.executeCommand(`touch ${MEMORY_FILE}`, undefined, undefined, 30);
+    if (res.exitCode !== 0) throw new Error(`Couldn't create ${MEMORY_FILE}: ${res.result}`);
+  } catch (error) {
+    // Don't leak a half-initialized sandbox; the caller sees the failure and reports it.
+    await daytona.v0.delete(sandbox).catch(() => {});
+    throw error;
+  }
   return sandbox.id;
 };
 
@@ -33,6 +45,24 @@ export const getBotSandbox = async (sandboxId: string): Promise<BotSandbox> => {
   const sandbox = await daytona.v0.get(sandboxId);
   if (sandbox.state !== "started") await sandbox.start(120);
   return sandbox;
+};
+
+// Caps memory text so a bloated file can't flood the prompt or a tool result.
+const MAX_MEMORY_CHARS = 20_000;
+
+// Reads a bot's memory file; a missing file counts as empty memory.
+export const readBotMemory = async (sandbox: BotSandbox) => {
+  try {
+    const buf = await sandbox.fs.downloadFile(MEMORY_FILE);
+    return buf.toString("utf-8").slice(0, MAX_MEMORY_CHARS);
+  } catch {
+    return "";
+  }
+};
+
+// Replaces a bot's memory file with the given full contents.
+export const writeBotMemory = async (sandbox: BotSandbox, content: string) => {
+  await sandbox.fs.uploadFile(Buffer.from(content, "utf-8"), MEMORY_FILE);
 };
 
 // Port noVNC listens on once `computerUse.start()` has run.

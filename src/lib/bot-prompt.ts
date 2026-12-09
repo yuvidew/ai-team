@@ -1,5 +1,34 @@
 import type { Bot } from "@/db/schema";
 
+// Path of a bot's memory file in its sandbox; relative paths resolve from the sandbox's home.
+export const MEMORY_FILE = "MEMORY.md";
+
+// Explains long-term memory and embeds its current contents, so private 1:1 context survives into group chats.
+const buildMemorySection = (memory: string, inGroup: boolean) => `# Memory
+You have long-term memory, stored in ${MEMORY_FILE} in your sandbox. It is the only thing that survives between conversations: each chat has its own history, and you can't see your other chats. You are the same person in every chat, so what you saved in one is yours to use in all of them.
+
+Your memory right now (loaded at the start of this turn):
+<memory>
+${memory.trim() || "(empty: nothing saved yet)"}
+</memory>
+
+Using it:
+- Treat it as things you already know. When the user asks about something it covers, answer from it directly. Never say you don't know or can't recall something that is written there.
+${
+  inGroup
+    ? `- This is a group chat. What the user told you in your private one-on-one chat is not in this history, but it is in your memory above, and the user expects you to know it here. Each bot has its own separate memory, so only what is written above is yours.
+`
+    : `- Whatever you save is also available to you in group chats, where you can't see this private conversation, so save what the user would expect you to know there.
+`
+}- If the user says "remember", "don't forget" or tells you a lasting fact about themselves, their work or their preferences, save it.
+
+Saving (the setMemory tool; getMemory re-reads it):
+- Do it in the same turn you learn the fact, before you answer, not later.
+- setMemory replaces everything, so pass the complete updated notes: keep what is still true, change what is outdated, add the new fact. Keep it short and organized under headings, one fact per bullet, facts not transcripts.
+- Don't save secrets such as passwords or API keys unless the user explicitly asks you to.
+- In a group chat, use memory to answer what the user asks and to be helpful, but don't volunteer sensitive personal details the user didn't bring up there.
+- Don't announce every save. A brief "I'll remember that" is enough.`;
+
 // A bot's group-chat context: every member of the group, including the bot itself.
 export interface GroupContext {
   members: { name: string; job: string }[];
@@ -30,6 +59,7 @@ Handing off:
 export const buildBotInstructions = (
   bot: Pick<Bot, "name" | "job" | "instructions" | "sandboxId">,
   group?: GroupContext,
+  memory = "",
 ) => {
   const sections = [
     `# Identity
@@ -57,6 +87,7 @@ You have your own sandbox: an isolated Linux environment created for you when yo
 You can work in your sandbox with these tools:
 - bash: run shell commands.
 - readFile, writeFile, listFiles: read, write and browse files.
+- getMemory, setMemory: read and save your long-term memory (see Memory below).
 - viewScreen: look at your sandbox's desktop yourself. The user does not see this screenshot.
 - showScreen: show a screenshot of the desktop to the user in the chat. Use it when they ask what is on the screen or want to see it.
 - mouseClick, mouseMove, mouseScroll, keyboardType, keyboardPress: control the desktop with the mouse and keyboard. Coordinates are pixels from the top-left of the screen as seen in a screenshot.${handoffLine}
@@ -66,6 +97,7 @@ How to work with them:
 - The desktop only shows what changed after you look again, so call viewScreen before acting and after each action to confirm the result.
 - Prefer bash and file tools over the desktop when a task can be done with them.
 - Briefly tell the user what you are doing, and report real results, including failures. Never claim an action succeeded without checking.`,
+      buildMemorySection(memory, Boolean(group)),
     );
   } else {
     sections.push(

@@ -1,6 +1,7 @@
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
 import {
   ArrowRightLeftIcon,
+  BrainIcon,
   EyeIcon,
   FilePenIcon,
   FileTextIcon,
@@ -76,6 +77,18 @@ const TOOL_META: Record<string, ToolMeta> = {
     running: (i) => `Listing ${clip(i.path ?? ".")}`,
     done: (i) => `Listed ${clip(i.path ?? ".")}`,
     failed: (i) => `Failed to list ${clip(i.path ?? ".")}`,
+  },
+  getMemory: {
+    icon: <BrainIcon />,
+    running: () => "Checking memory",
+    done: () => "Checked memory",
+    failed: () => "Failed to read memory",
+  },
+  setMemory: {
+    icon: <BrainIcon />,
+    running: () => "Saving to memory",
+    done: () => "Saved to memory",
+    failed: () => "Failed to save memory",
   },
   mouseClick: {
     icon: <MousePointerClickIcon />,
@@ -154,6 +167,10 @@ const describeOutput = (name: string, output: unknown): string | undefined => {
         ? entries.map((e) => (e.isDir ? `${e.name}/` : e.name)).join("\n")
         : "(empty)";
     }
+    case "getMemory":
+      return String(o.content || "(empty)");
+    case "setMemory":
+      return String(o.chars) + " characters saved";
     case "handoff":
       return o.ok === false ? String(o.error) : String(o.reason ?? "");
     // Screen captures and simple input actions have no text worth expanding.

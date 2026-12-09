@@ -7,7 +7,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { chats } from "@/db/schema";
 import { buildBotInstructions } from "@/lib/bot-prompt";
-import { getBotSandbox } from "@/lib/daytona";
+import { getBotSandbox, readBotMemory } from "@/lib/daytona";
 import { createHandoffTool } from "./handoff-tool";
 import { createSandboxTools } from "./sandbox-tools";
 
@@ -44,6 +44,10 @@ export const aiChat = chat.agent({
       ? createSandboxTools(() => getBotSandbox(bot.sandboxId!))
       : undefined;
 
+    // Memory is loaded every turn and put in the prompt, so recall never depends on the model choosing to read it.
+    // Reading starts the sandbox if idle; the tools share the same started sandbox afterwards.
+    const memory = bot.sandboxId ? await readBotMemory(await getBotSandbox(bot.sandboxId)) : "";
+
     // Group chats also get `handoff`, limited to the chat's other bots.
     const isGroup = row.kind === "group";
     const colleagues = row.members
@@ -61,6 +65,7 @@ export const aiChat = chat.agent({
       instructions: buildBotInstructions(
         bot,
         isGroup ? { members: row.members.map((m) => ({ name: m.bot.name, job: m.bot.job })) } : undefined,
+        memory,
       ),
       messages,
       tools,

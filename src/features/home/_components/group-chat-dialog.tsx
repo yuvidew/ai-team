@@ -80,7 +80,7 @@ export const GroupChatDialog = ({ bots, open, onOpenChange }: GroupChatDialogPro
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent >
         <DialogHeader>
           <DialogTitle>New group chat</DialogTitle>
           <DialogDescription>Name the group and pick which bots are in it.</DialogDescription>

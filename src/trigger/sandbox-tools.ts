@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 
-import type { BotSandbox } from "@/lib/daytona";
+import { readBotMemory, writeBotMemory, type BotSandbox } from "@/lib/daytona";
 
 // Caps text returned to the model so one noisy command can't flood the context window.
 const MAX_OUTPUT_CHARS = 20_000;
@@ -125,6 +125,25 @@ export const createSandboxTools = (getSandbox: () => Promise<BotSandbox>) => {
             size: f.size,
           })),
         };
+      },
+    }),
+
+    getMemory: tool({
+      description:
+        "Read your long-term memory: what you saved from past conversations, including private one-on-one chats. It is already shown in your instructions at the start of each turn, so you only need this to re-check after saving.",
+      inputSchema: z.object({}),
+      execute: async () => ({ content: await readBotMemory(await sandbox()) }),
+    }),
+
+    setMemory: tool({
+      description:
+        "Save your long-term memory, replacing all of it with `content`. Pass the complete updated notes (keep what is still true, change what is outdated, add what is new), not just the new fact.",
+      inputSchema: z.object({
+        content: z.string().max(20_000).describe("The full new contents of your memory, as short Markdown notes"),
+      }),
+      execute: async ({ content }) => {
+        await writeBotMemory(await sandbox(), content);
+        return { saved: true, chars: content.length };
       },
     }),
 
