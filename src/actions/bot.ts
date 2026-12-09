@@ -8,16 +8,20 @@ import { nanoid } from "nanoid";
 import { bots, chatMembers, chats } from "@/db/schema";
 import { createBotSchema, updateBotSchema } from "@/db/validators";
 import { requireAuth } from "@/lib/auth-utils";
+import { hasPaidPlan, UPGRADE_REQUIRED } from "@/lib/billing";
 import { createBotSandbox, deleteBotSandbox } from "@/lib/daytona";
 
 export type CreateBotResult =
   | { ok: true; id: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string; upgradeRequired?: true };
 
 // Creates a bot plus its direct chat and chat member in one atomic batch.
 export const createBot = async (input: unknown): Promise<CreateBotResult> => {
   // Redirects to sign-in when there is no session.
   const { userId } = await requireAuth();
+
+  // Creating a bot also provisions its sandbox, so both are paid features.
+  if (!(await hasPaidPlan())) return UPGRADE_REQUIRED;
 
   const parsed = createBotSchema.safeParse(input);
   if (!parsed.success) {
@@ -67,7 +71,7 @@ export const createBot = async (input: unknown): Promise<CreateBotResult> => {
   return { ok: true, id: botId };
 };
 
-export type UpdateBotResult = { ok: true } | { ok: false; error: string };
+export type UpdateBotResult = { ok: true } | { ok: false; error: string; upgradeRequired?: true };
 
 // Updates one of the signed-in user's bots. The userId filter means a foreign bot id matches no row.
 export const updateBot = async (
@@ -75,6 +79,8 @@ export const updateBot = async (
   input: unknown,
 ): Promise<UpdateBotResult> => {
   const { userId } = await requireAuth();
+
+  if (!(await hasPaidPlan())) return UPGRADE_REQUIRED;
 
   const parsed = updateBotSchema.safeParse(input);
   if (!parsed.success) {

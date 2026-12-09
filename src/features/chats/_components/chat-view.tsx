@@ -35,6 +35,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { Trace } from "@/components/ui/trace";
+import { useAuth } from "@clerk/nextjs";
+import { useUpgradeToast } from "@/hooks/use-upgrade-toast";
 import { loadTranscript, mintChatAccessToken, startChatSession } from "@/actions/chat";
 import type { HandoffResult } from "@/trigger/handoff-tool";
 import type { aiChat } from "@/trigger/chat";
@@ -132,10 +134,26 @@ export const ChatView = ({
   kind: "direct" | "group";
   bots: ChatBot[];
 }) => {
+  const { has } = useAuth();
+  const showUpgradeToast = useUpgradeToast();
+
+  // Free plan: show the upgrade toast and abort before the gated server actions (which also enforce it).
+  const requirePaid = () => {
+    if (has?.({ plan: "pro" })) return;
+    showUpgradeToast();
+    throw new Error("Upgrade required");
+  };
+
   const transport = useTriggerChatTransport<typeof aiChat>({
     task: "ai-chat",
-    accessToken: ({ chatId }) => mintChatAccessToken(chatId),
-    startSession: ({ chatId, clientData }) => startChatSession({ chatId, clientData }),
+    accessToken: ({ chatId }) => {
+      requirePaid();
+      return mintChatAccessToken(chatId);
+    },
+    startSession: ({ chatId, clientData }) => {
+      requirePaid();
+      return startChatSession({ chatId, clientData });
+    },
   });
   const { messages, isLoading } = useLoadTranscript(chatId, loadTranscript, { transport });
 

@@ -14,6 +14,7 @@ import { DesktopProvider } from "@/features/chats/_components/desktop";
 import { ChatView } from "@/features/chats/_components/chat-view";
 import { ChatHeader } from "@/features/chats/_components/chat-header";
 import { getChat } from "@/features/chats/queries";
+import { getUserBots } from "@/queries/bots";
 
 /**
  * @component Chat
@@ -21,7 +22,7 @@ import { getChat } from "@/features/chats/queries";
  */
 const Chat = async ({ params }: { params: Promise<{ chatId: string }> }) => {
   const { chatId } = await params;
-  const chat = await getChat(chatId);
+  const [chat, allBots] = await Promise.all([getChat(chatId), getUserBots()]);
 
   if (!chat) notFound();
 
@@ -31,7 +32,7 @@ const Chat = async ({ params }: { params: Promise<{ chatId: string }> }) => {
         <ResizablePanelGroup orientation="horizontal" className="h-svh">
           <ResizablePanel minSize="30%">
             <div className="flex h-full min-w-0 flex-col">
-              <ChatHeader chat={chat} />
+              <ChatHeader chat={chat} allBots={allBots} />
               <ChatView chatId={chat.id} kind={chat.kind} bots={chat.bots} />
             </div>
           </ResizablePanel>

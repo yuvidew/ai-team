@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { cn } from "cn";
 
 import { getChatDesktopUrl } from "@/actions/sandbox";
+import { useUpgradeToast } from "@/hooks/use-upgrade-toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
@@ -53,6 +54,8 @@ export const DesktopProvider = ({ chatId, name, children }: { chatId: string; na
   const [dialogSlot, setDialogSlot] = useState<HTMLElement | null>(null);
   const [rect, setRect] = useState<Rect | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  // Error toast with a link to the pricing page, shown when the free plan blocks the desktop.
+  const showUpgradeToast = useUpgradeToast();
 
   // Fetches a fresh signed URL (starting the sandbox desktop if needed).
   const load = useCallback(async () => {
@@ -64,8 +67,9 @@ export const DesktopProvider = ({ chatId, name, children }: { chatId: string; na
       setStatus("ready");
     } else {
       setStatus("error");
+      if (result.upgradeRequired) showUpgradeToast();
     }
-  }, [chatId]);
+  }, [chatId, showUpgradeToast]);
 
   // Loads once, the first time the panel is shown.
   const activate = useCallback(() => {

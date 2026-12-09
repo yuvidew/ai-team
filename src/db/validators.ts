@@ -35,4 +35,7 @@ export const createGroupChatSchema = insertChatSchema.pick({ name: true }).exten
   botIds: z.array(z.string()).min(2, "Pick at least two bots"),
 });
 
+/** Editing a group changes the same fields as creating one: its name and its members. */
+export const updateGroupChatSchema = createGroupChatSchema;
+
 export type CreateGroupChatInput = z.input<typeof createGroupChatSchema>;

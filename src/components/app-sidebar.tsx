@@ -1,9 +1,11 @@
 "use client";
 
+import { useAuth } from "@clerk/nextjs";
 import { PlusIcon, UsersIcon } from "lucide-react";
 import { useState } from "react";
 
 import { NavUser } from "@/components/nav-user";
+import { useUpgradeToast } from "@/hooks/use-upgrade-toast";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -44,6 +46,14 @@ export const AppSidebar = ({ search, children, bots }: AppSidebarProps) => {
   // Dialog state lives here so it survives the dropdown closing and unmounting its items.
   const [botDialogOpen, setBotDialogOpen] = useState(false);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
+  const { has } = useAuth();
+  const showUpgradeToast = useUpgradeToast();
+
+  // Free plan: show the upgrade toast instead of opening the create dialogs.
+  const openIfPaid = (open: () => void) => {
+    if (has?.({ plan: "pro" })) open();
+    else showUpgradeToast();
+  };
 
   return (
     <Sidebar collapsible="icon">
@@ -59,11 +69,11 @@ export const AppSidebar = ({ search, children, bots }: AppSidebarProps) => {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuGroup>
-                <DropdownMenuItem onClick={() => setBotDialogOpen(true)}>
+                <DropdownMenuItem onClick={() => openIfPaid(() => setBotDialogOpen(true))}>
                   <PlusIcon />
                   Create new bot
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setGroupDialogOpen(true)}>
+                <DropdownMenuItem onClick={() => openIfPaid(() => setGroupDialogOpen(true))}>
                   <UsersIcon />
                   Create group chat
                 </DropdownMenuItem>

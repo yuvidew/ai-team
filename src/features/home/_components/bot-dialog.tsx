@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ShuffleIcon, Trash2Icon } from "lucide-react";
 import { nanoid } from "nanoid";
+import { useAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -43,6 +44,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
+import { useUpgradeToast } from "@/hooks/use-upgrade-toast";
 import { createBotSchema, type CreateBotInput } from "@/db/validators";
 
 // Quick-fill presets shown as chips; clicking one fills name, job and instructions.
@@ -107,6 +109,9 @@ export const BotDialog = ({
   onOpenChange,
 }: BotDialogProps) => {
   const router = useRouter();
+  // Error toast with a link to the pricing page, shown when the free plan blocks an action.
+  const showUpgradeToast = useUpgradeToast();
+  const { has } = useAuth();
   const [internalOpen, setInternalOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   // Delete confirmation state and its own pending flag (separate from the save transition).
@@ -135,6 +140,11 @@ export const BotDialog = ({
 
   // Opens/closes the dialog and resets the form with a fresh face on close.
   const handleOpenChange = (next: boolean) => {
+    // Free plan: keep the form closed and show the upgrade toast instead.
+    if (next && !has?.({ plan: "pro" })) {
+      showUpgradeToast();
+      return;
+    }
     setOpen(next);
     if (!next) {
       form.reset(getDefaults());
@@ -147,6 +157,10 @@ export const BotDialog = ({
       const result = bot ? await updateBot(bot.id, values) : await createBot(values);
 
       if (!result.ok) {
+        if (result.upgradeRequired) {
+          showUpgradeToast();
+          return;
+        }
         toast.add({
           title: bot ? "Couldn't update bot" : "Couldn't create bot",
           description: result.error,
