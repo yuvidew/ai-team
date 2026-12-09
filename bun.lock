@@ -19,6 +19,7 @@
         "@neon/env": "^2.1.20",
         "@neondatabase/serverless": "^1.2.2",
         "@sentry/nextjs": "^11.25.0",
+        "@sentry/node": "^11.25.0",
         "@shadcn/react": "^0.3.1",
         "@streamdown/cjk": "^1.0.5",
         "@streamdown/code": "^2.0.1",
@@ -53,6 +54,7 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
+        "@sentry/esbuild-plugin": "^11.25.0",
         "@tailwindcss/turbopack": "4.3.3",
         "@trigger.dev/build": "4.9.5",
         "@types/node": "^20",
@@ -762,6 +764,8 @@
     "@sentry/conventions": ["@sentry/conventions@0.38.0", "", {}, "sha512-JMjECG8vRRZUffebxoqx9BVorVd0J0u4t9xJGY3E2VAGce47v/C6JutV+5muoEXHgDrx68OnMFaQA8qNeD/0tw=="],
 
     "@sentry/core": ["@sentry/core@11.25.0", "", { "dependencies": { "@sentry/conventions": "^0.38.0" } }, "sha512-N07+U8TLxjw8KNjC+R2E7987jnLx/NI5hcK7nVQoSVih4+40J+fi92ZJnTGrcvwmVRzrofo1vCkl1BTvEv5Qew=="],
+
+    "@sentry/esbuild-plugin": ["@sentry/esbuild-plugin@11.25.0", "", { "dependencies": { "@sentry/bundler-plugins": "11.25.0" } }, "sha512-Ic8k1rIdbiSrSm3iwctGH0ZC2wFdSZtQmjggw5Tn2XulljNOoNvjygSq0/4UJUvePojxVzFThYY9kZhzjTzvIQ=="],
 
     "@sentry/feedback": ["@sentry/feedback@11.25.0", "", { "dependencies": { "@sentry/core": "11.25.0" } }, "sha512-3dhaCYAustMDhug3dV8wvkq3CaoF4o4noMbelDTH8vqGLXqwS+FmYJoF/1zTxu2T1dCtgHQr7pi6447LRWoV2w=="],
 
