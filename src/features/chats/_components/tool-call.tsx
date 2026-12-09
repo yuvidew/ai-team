@@ -1,5 +1,6 @@
 import { getToolName, type DynamicToolUIPart, type ToolUIPart } from "ai";
 import {
+  ArrowRightLeftIcon,
   EyeIcon,
   FilePenIcon,
   FileTextIcon,
@@ -113,6 +114,13 @@ const TOOL_META: Record<string, ToolMeta> = {
     done: () => "Looked at the screen",
     failed: () => "Failed to look at the screen",
   },
+  // Group chats only: the bot passes the request to another member.
+  handoff: {
+    icon: <ArrowRightLeftIcon />,
+    running: (i) => `Handing off to ${clip(i.bot)}`,
+    done: (i) => `Handed off to ${clip(i.bot)}`,
+    failed: (i) => `Failed to hand off to ${clip(i.bot)}`,
+  },
   showScreen: {
     icon: <MonitorIcon />,
     running: () => "Capturing the screen",
@@ -146,6 +154,8 @@ const describeOutput = (name: string, output: unknown): string | undefined => {
         ? entries.map((e) => (e.isDir ? `${e.name}/` : e.name)).join("\n")
         : "(empty)";
     }
+    case "handoff":
+      return o.ok === false ? String(o.error) : String(o.reason ?? "");
     // Screen captures and simple input actions have no text worth expanding.
     default:
       return undefined;

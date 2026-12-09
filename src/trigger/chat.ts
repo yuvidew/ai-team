@@ -1,6 +1,6 @@
 import { anthropic } from "@ai-sdk/anthropic";
 import { chat } from "@trigger.dev/sdk/ai";
-import { stepCountIs } from "ai";
+import { hasToolCall, stepCountIs } from "ai";
 import { z } from "zod";
 import { asc, eq } from "drizzle-orm";
 
@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { chats } from "@/db/schema";
 import { buildBotInstructions } from "@/lib/bot-prompt";
 import { getBotSandbox } from "@/lib/daytona";
+import { createHandoffTool } from "./handoff-tool";
 import { createSandboxTools } from "./sandbox-tools";
 
 // Durable chat agent: replies as the chat's bot. The transcript is kept in the default
@@ -39,25 +40,33 @@ export const aiChat = chat.agent({
     if (!bot) throw new Error(row.kind === "group" ? "Pick a bot from this group" : "Chat not found");
 
     // Sandbox-bound tools for this bot. The sandbox is looked up (and started if idle) on first use.
-    const tools = bot.sandboxId
+    const sandboxTools = bot.sandboxId
       ? createSandboxTools(() => getBotSandbox(bot.sandboxId!))
       : undefined;
+
+    // Group chats also get `handoff`, limited to the chat's other bots.
+    const isGroup = row.kind === "group";
+    const colleagues = row.members
+      .filter((m) => m.botId !== bot.id)
+      .map((m) => ({ id: m.botId, name: m.bot.name, job: m.bot.job }));
+    const handoffTool = isGroup && colleagues.length > 0 ? createHandoffTool(colleagues) : undefined;
+    const tools = sandboxTools || handoffTool ? { ...sandboxTools, ...handoffTool } : undefined;
+
+    // Stamps the replying bot on the streamed message so group chats can show its avatar.
+    chat.setUIMessageStreamOptions({ messageMetadata: () => ({ botId: bot.id }) });
 
     // `streamText` comes from the run argument so the SDK's managed options apply.
     return streamText({
       model: anthropic(process.env.AI_MODEL!),
-      instructions:
-        buildBotInstructions(bot) +
-        (row.kind === "group"
-          ? `
-
-# Group chat
-This is a group chat with several bots. Earlier assistant messages may have been written by other bots; you only speak as ${bot.name}.`
-          : ""),
+      instructions: buildBotInstructions(
+        bot,
+        isGroup ? { members: row.members.map((m) => ({ name: m.bot.name, job: m.bot.job })) } : undefined,
+      ),
       messages,
       tools,
       // Lets the agent chain many tool calls (look, act, look again) within one turn.
-      stopWhen: stepCountIs(30),
+      // A handoff ends the turn so the next bot answers instead of this one.
+      stopWhen: [stepCountIs(30), hasToolCall("handoff")],
       abortSignal: signal,
     });
   },

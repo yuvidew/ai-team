@@ -4,7 +4,8 @@ import { useChat } from "@ai-sdk/react";
 import { useLoadTranscript, useTriggerChatTransport } from "@trigger.dev/sdk/chat/react";
 import type { TriggerChatTransport } from "@trigger.dev/sdk/chat";
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
-import { useState } from "react";
+import { BotIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   Conversation,
@@ -34,6 +35,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Spinner } from "@/components/ui/spinner";
 import { Trace } from "@/components/ui/trace";
 import { loadTranscript, mintChatAccessToken, startChatSession } from "@/actions/chat";
+import type { HandoffResult } from "@/trigger/handoff-tool";
 import type { aiChat } from "@/trigger/chat";
 import { ScreenshotPreview, ToolCallRow, type ToolPart } from "./tool-call";
 
@@ -43,6 +45,42 @@ export interface ChatBot {
   name: string;
   avatar: string;
 }
+
+// Metadata the agent stamps on each reply so the UI knows which bot wrote it.
+type MessageMeta = { botId?: string };
+
+// Text prefix of the hidden user message that routes a handed-off request to the next bot.
+const HANDOFF_PREFIX = "[Handoff]";
+
+// Most bot-to-bot handoffs chained after one user message, so two bots can't bounce a request forever.
+const MAX_HANDOFF_CHAIN = 3;
+
+// True for the routing message sent on a handoff; it is context for the next bot, not something to show.
+const isHandoffMessage = (message: UIMessage) =>
+  message.role === "user" &&
+  message.parts.some((p) => p.type === "text" && p.text.startsWith(HANDOFF_PREFIX));
+
+// Finds the completed handoff call in a message, if any.
+const findHandoff = (message: UIMessage) => {
+  for (const part of message.parts) {
+    if (isToolUIPart(part) && getToolName(part) === "handoff" && part.state === "output-available") {
+      const output = part.output as HandoffResult | undefined;
+      if (output?.ok) return { toolCallId: part.toolCallId, ...output };
+    }
+  }
+  return undefined;
+};
+
+// Reads the bot picked for each user message of a chat (index = nth user message), saved in this browser.
+const loadPicks = (chatId: string): string[] => {
+  try {
+    const raw = window.localStorage.getItem(`chat-bot-picks:${chatId}`);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+};
 
 // A message part regrouped for display: text, a run of tool calls, or a shown screenshot.
 type Segment =
@@ -133,12 +171,59 @@ const ChatPanel = ({
   const [input, setInput] = useState("");
   // Group chats only: the bot that answers the next message (defaults to the first member).
   const [botId, setBotId] = useState(bots[0]?.id ?? "");
+  // Bot picked for the nth user message; lets old replies keep their avatar after a reload.
+  const [picks, setPicks] = useState<string[]>(() => loadPicks(chatId));
   const { messages, sendMessage, status, stop, error } = useChat({
     id: chatId,
     messages: initialMessages,
     transport,
     resume: initialMessages.length > 0,
+    // A finished turn that ended in a handoff starts the next bot's turn (see `continueHandoff`).
+    onFinish: ({ message, messages: all, isAbort, isError }) => {
+      if (!isAbort && !isError) setTimeout(() => continueHandoffRef.current(message, all), 0);
+    },
   });
+  // Latest `continueHandoff`, so the onFinish callback above never calls a stale closure.
+  const continueHandoffRef = useRef<(message: UIMessage, all: UIMessage[]) => void>(() => {});
+  // Sends a user message to one bot (group chats), remembering who was asked for avatar attribution.
+  const send = (text: string, targetBotId: string) => {
+    if (kind !== "group") return sendMessage({ text });
+    // Index = which user message this is; the reply to it belongs to targetBotId.
+    const next = [...picks];
+    next[messages.filter((m) => m.role === "user").length] = targetBotId;
+    setPicks(next);
+    window.localStorage.setItem(`chat-bot-picks:${chatId}`, JSON.stringify(next));
+    // The bot rides along as transport metadata (so the agent knows who answers) and on the message itself.
+    return sendMessage(
+      { text, metadata: { botId: targetBotId } satisfies MessageMeta },
+      { metadata: { botId: targetBotId } },
+    );
+  };
+
+  // Handoffs already acted on (or already in the loaded history), so a reload never replays one.
+  const handledHandoffs = useRef(new Set(initialMessages.flatMap((m) => findHandoff(m)?.toolCallId ?? [])));
+
+  // After a bot hands off, sends the hidden routing message so the target bot answers next.
+  const continueHandoff = (message: UIMessage, all: UIMessage[]) => {
+    if (kind !== "group" || message.role !== "assistant") return;
+    const handoff = findHandoff(message);
+    if (!handoff || handledHandoffs.current.has(handoff.toolCallId)) return;
+    handledHandoffs.current.add(handoff.toolCallId);
+
+    // Count handoff messages since the user's last real message to cap bot-to-bot chains.
+    const lastUser = all.findLastIndex((m) => m.role === "user" && !isHandoffMessage(m));
+    if (all.slice(lastUser + 1).filter(isHandoffMessage).length >= MAX_HANDOFF_CHAIN) return;
+
+    const from = bots.find((b) => b.id === (message.metadata as MessageMeta | undefined)?.botId);
+    send(
+      `${HANDOFF_PREFIX} ${from?.name ?? "Another bot"} passed the user's last request to you: ${handoff.reason}`,
+      handoff.botId,
+    );
+  };
+  useEffect(() => {
+    continueHandoffRef.current = continueHandoff;
+  });
+
   // True from sending until the assistant's first streamed part arrives.
   const isWaiting =
     status === "submitted" || (status === "streaming" && messages.at(-1)?.role === "user");
@@ -147,8 +232,25 @@ const ChatPanel = ({
     <div className="flex min-h-0 flex-1 flex-col">
       <Conversation>
         <ConversationContent className="mx-auto w-full max-w-3xl">
-          {messages.map((message) => (
-            <Message key={message.id} from={message.role}>
+          {messages.map((message, index) => {
+            // The routing message for a handoff is context for the next bot only.
+            if (isHandoffMessage(message)) return null;
+            // How many user messages came up to and including this point; the reply answers the last one.
+            const userCount = messages.slice(0, index + 1).filter((m) => m.role === "user").length;
+            // Group chats only: the bot that wrote this reply. Prefer the id the agent stamped on the
+            // reply; fall back to the bot picked on the user message just before it.
+            const isGroupReply = kind === "group" && message.role === "assistant";
+            const author = isGroupReply
+              ? bots.find(
+                    (b) =>
+                      b.id ===
+                      ((message.metadata as MessageMeta | undefined)?.botId ??
+                        (messages[index - 1]?.metadata as MessageMeta | undefined)?.botId ??
+                        picks[userCount - 1]),
+                  )
+              : undefined;
+
+            const content = (
               <MessageContent>
                 {groupParts(message.parts).map((segment, i) => {
                   switch (segment.kind) {
@@ -168,8 +270,33 @@ const ChatPanel = ({
                   }
                 })}
               </MessageContent>
-            </Message>
-          ))}
+            );
+
+            return (
+              <Message key={message.id} from={message.role}>
+                {isGroupReply ? (
+                  <div className="flex items-start gap-3">
+                    {/* Replies from before authors were recorded get a neutral placeholder. */}
+                    {author ? (
+                      <ChatAvatar seed={author.avatar} className="mt-0.5 size-7" />
+                    ) : (
+                      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                        <BotIcon className="size-4" />
+                      </span>
+                    )}
+                    <div className="flex min-w-0 flex-col gap-1">
+                      {/* <span className="text-xs font-medium text-muted-foreground">
+                        {author?.name ?? "Bot"}
+                      </span> */}
+                      {content}
+                    </div>
+                  </div>
+                ) : (
+                  content
+                )}
+              </Message>
+            );
+          })}
           {isWaiting && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Spinner /> Thinking…
@@ -191,8 +318,7 @@ const ChatPanel = ({
         <PromptInput
           onSubmit={({ text }) => {
             if (!text.trim()) return;
-            // In group chats the chosen bot rides along as per-message transport metadata.
-            sendMessage({ text }, kind === "group" ? { metadata: { botId } } : undefined);
+            send(text, botId);
             setInput("");
           }}
         >
