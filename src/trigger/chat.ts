@@ -8,6 +8,8 @@ import { db } from "@/db";
 import { chats } from "@/db/schema";
 import { buildBotInstructions } from "@/lib/bot-prompt";
 import { getBotSandbox, readBotMemory } from "@/lib/daytona";
+import { getBlockReason, getUsageSummary, recordUsage } from "@/lib/usage";
+import { SANDBOX_WAKE_SECONDS } from "@/lib/usage-limits";
 import { createHandoffTool } from "./handoff-tool";
 import { createSandboxTools } from "./sandbox-tools";
 
@@ -39,14 +41,39 @@ export const aiChat = chat.agent({
         : row.members[0]?.bot;
     if (!bot) throw new Error(row.kind === "group" ? "Pick a bot from this group" : "Chat not found");
 
+    // Usage ledger gate: the hard stop for every message, whatever the client did. Free users and
+    // users who spent their period allowance get an error instead of a model call.
+    const userId = row.userId;
+    const usage = await getUsageSummary(userId);
+    const blocked = getBlockReason(usage);
+    if (blocked) throw new Error(blocked);
+
+    // Sandbox seconds this run may still spend; shrinks as tools and wake-ups are charged.
+    let sandboxSecondsLeft = usage.sandboxSeconds.limit - usage.sandboxSeconds.used;
+    const chargeSandbox = async (seconds: number) => {
+      sandboxSecondsLeft -= seconds;
+      await recordUsage({ userId, kind: "sandbox_seconds", amount: seconds, botId: bot.id, chatId });
+    };
+    // Waking a stopped sandbox costs its idle tail (until auto-stop) on top of the work done in it.
+    const getSandbox = () => getBotSandbox(bot.sandboxId!, () => chargeSandbox(SANDBOX_WAKE_SECONDS));
+
     // Sandbox-bound tools for this bot. The sandbox is looked up (and started if idle) on first use.
+    // Each call's duration is charged to the ledger, and calls stop once the allowance is gone.
     const sandboxTools = bot.sandboxId
-      ? createSandboxTools(() => getBotSandbox(bot.sandboxId!))
+      ? createSandboxTools(getSandbox, { remainingSeconds: () => sandboxSecondsLeft, record: chargeSandbox })
       : undefined;
 
     // Memory is loaded every turn and put in the prompt, so recall never depends on the model choosing to read it.
     // Reading starts the sandbox if idle; the tools share the same started sandbox afterwards.
-    const memory = bot.sandboxId ? await readBotMemory(await getBotSandbox(bot.sandboxId)) : "";
+    let memory = "";
+    if (bot.sandboxId) {
+      const startedAt = Date.now();
+      memory = await readBotMemory(await getSandbox());
+      await chargeSandbox(Math.max(1, Math.ceil((Date.now() - startedAt) / 1000)));
+    }
+
+    // Tokens this turn may still spend; the loop stops early once a turn would cross the period limit.
+    const tokensLeft = usage.aiTokens.limit - usage.aiTokens.used;
 
     // Group chats also get `handoff`, limited to the chat's other bots.
     const isGroup = row.kind === "group";
@@ -71,8 +98,22 @@ export const aiChat = chat.agent({
       tools,
       // Lets the agent chain many tool calls (look, act, look again) within one turn.
       // A handoff ends the turn so the next bot answers instead of this one.
-      stopWhen: [stepCountIs(30), hasToolCall("handoff")],
+      stopWhen: [
+        stepCountIs(30),
+        hasToolCall("handoff"),
+        // Token allowance guard: stop chaining steps once this turn alone has spent what is left.
+        ({ steps }) =>
+          steps.reduce((sum, s) => sum + (s.usage?.inputTokens ?? 0) + (s.usage?.outputTokens ?? 0), 0) >= tokensLeft,
+      ],
       abortSignal: signal,
+      // Charges the turn's model tokens (all steps, input + output) to the ledger.
+      onEnd: async ({ steps }) => {
+        const tokens = steps.reduce(
+          (sum, s) => sum + (s.usage?.inputTokens ?? 0) + (s.usage?.outputTokens ?? 0),
+          0,
+        );
+        await recordUsage({ userId, kind: "ai_tokens", amount: tokens, botId: bot.id, chatId });
+      },
     });
   },
 });

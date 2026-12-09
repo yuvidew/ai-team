@@ -29,13 +29,51 @@ const imageContent = (screen: ScreenImage) => ({
   ],
 });
 
+// Lets the tool set charge sandbox time to the user's ledger and stop once their allowance is gone.
+export type SandboxMeter = {
+  // Seconds of sandbox time the user may still spend (already net of time spent in this run).
+  remainingSeconds: () => number;
+  // Adds the seconds a tool call took to the ledger.
+  record: (seconds: number) => Promise<void>;
+};
+
+// Wraps every tool's `execute` so its wall-clock time is recorded, and refuses to start a call
+// once the allowance is used up (the model sees the error and wraps up the turn).
+const meterTools = <T extends Record<string, unknown>>(tools: T, meter?: SandboxMeter): T => {
+  if (!meter) return tools;
+  const wrapped: Record<string, unknown> = {};
+  for (const [name, def] of Object.entries(tools)) {
+    const original = (def as { execute?: (...args: unknown[]) => Promise<unknown> }).execute;
+    if (!original) {
+      wrapped[name] = def;
+      continue;
+    }
+    wrapped[name] = {
+      ...(def as object),
+      execute: async (...args: unknown[]) => {
+        if (meter.remainingSeconds() <= 0) {
+          throw new Error("The sandbox time allowance for this billing period is used up. Tell the user.");
+        }
+        const startedAt = Date.now();
+        try {
+          return await original(...args);
+        } finally {
+          // At least one second per call, so many tiny calls can't be free.
+          await meter.record(Math.max(1, Math.ceil((Date.now() - startedAt) / 1000)));
+        }
+      },
+    };
+  }
+  return wrapped as T;
+};
+
 /**
  * Builds the computer-use tool set for one bot's sandbox.
  * The sandbox is resolved lazily (and cached) on the first tool call, and the desktop
  * (Xvfb/VNC) is only started the first time a screen tool needs it.
  * `execute` is never invoked when this set is only used for its schemas (see `chat.agent({ tools })`).
  */
-export const createSandboxTools = (getSandbox: () => Promise<BotSandbox>) => {
+export const createSandboxTools = (getSandbox: () => Promise<BotSandbox>, meter?: SandboxMeter) => {
   let sandboxPromise: Promise<BotSandbox> | undefined;
   // Resolved once per run so every tool call talks to the same started sandbox.
   const sandbox = () => (sandboxPromise ??= getSandbox());
@@ -61,7 +99,7 @@ export const createSandboxTools = (getSandbox: () => Promise<BotSandbox>) => {
     return { image: shot.screenshot, mediaType: "image/jpeg" };
   };
 
-  return {
+  const tools = {
     bash: tool({
       description:
         "Run a shell command in your sandbox and return its exit code and output. The call returns when the command finishes; run long-lived processes in the background with their output redirected (for example `cmd > log.txt 2>&1 &`).",
@@ -230,6 +268,7 @@ export const createSandboxTools = (getSandbox: () => Promise<BotSandbox>) => {
       toModelOutput: ({ output }) => imageContent(output),
     }),
   };
+  return meterTools(tools, meter);
 };
 
 // The full tool set type, shared by the agent config and the chat UI's typed message parts.

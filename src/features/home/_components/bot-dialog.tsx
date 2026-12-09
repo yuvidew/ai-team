@@ -44,7 +44,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { useUpgradeToast } from "@/hooks/use-upgrade-toast";
+import { useLimitToast, useUpgradeToast } from "@/hooks/use-upgrade-toast";
 import { createBotSchema, type CreateBotInput } from "@/db/validators";
 
 // Quick-fill presets shown as chips; clicking one fills name, job and instructions.
@@ -111,6 +111,8 @@ export const BotDialog = ({
   const router = useRouter();
   // Error toast with a link to the pricing page, shown when the free plan blocks an action.
   const showUpgradeToast = useUpgradeToast();
+  // Error toast with a link to the usage page, shown when a usage limit blocks creating the bot.
+  const showLimitToast = useLimitToast();
   const { has } = useAuth();
   const [internalOpen, setInternalOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -159,6 +161,10 @@ export const BotDialog = ({
       if (!result.ok) {
         if (result.upgradeRequired) {
           showUpgradeToast();
+          return;
+        }
+        if ("limitReached" in result && result.limitReached) {
+          showLimitToast(result.error);
           return;
         }
         toast.add({

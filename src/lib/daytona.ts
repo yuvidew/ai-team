@@ -1,6 +1,7 @@
 import { Daytona } from "@daytona/sdk";
 
 import { MEMORY_FILE } from "@/lib/bot-prompt";
+import { SANDBOX_AUTO_STOP_MINUTES } from "@/lib/usage-limits";
 
 // Single Daytona client; reads DAYTONA_API_KEY / DAYTONA_API_URL from the environment.
 // The configured URL (app.daytona.io/api) is the v0 platform, so the SDK's `daytona.v0` namespace is used.
@@ -12,6 +13,8 @@ export const createBotSandbox = async (botId: string) => {
   const sandbox = await daytona.v0.create({
     name: `bot-${botId}`,
     labels: { botId },
+    // Stops idle sandboxes quickly so they don't keep consuming compute (and the user's allowance).
+    autoStopInterval: SANDBOX_AUTO_STOP_MINUTES,
   });
   try {
     // Blank on purpose: the bot fills it in over time (see the Memory section of its instructions).
@@ -41,9 +44,13 @@ export const deleteBotSandbox = async (sandboxId: string) => {
 export type BotSandbox = Awaited<ReturnType<typeof daytona.v0.get>>;
 
 // Fetches a bot's sandbox and makes sure it is running (v0 sandboxes auto-stop when idle).
-export const getBotSandbox = async (sandboxId: string): Promise<BotSandbox> => {
+// `onWake` runs when a stopped sandbox had to be started, so callers can charge for the wake-up.
+export const getBotSandbox = async (sandboxId: string, onWake?: () => Promise<void> | void): Promise<BotSandbox> => {
   const sandbox = await daytona.v0.get(sandboxId);
-  if (sandbox.state !== "started") await sandbox.start(120);
+  if (sandbox.state !== "started") {
+    await sandbox.start(120);
+    await onWake?.();
+  }
   return sandbox;
 };
 

@@ -9,11 +9,12 @@ import { bots, chatMembers, chats } from "@/db/schema";
 import { createBotSchema, updateBotSchema } from "@/db/validators";
 import { requireAuth } from "@/lib/auth-utils";
 import { hasPaidPlan, UPGRADE_REQUIRED } from "@/lib/billing";
+import { getBlockReason, getUsageSummary } from "@/lib/usage";
 import { createBotSandbox, deleteBotSandbox } from "@/lib/daytona";
 
 export type CreateBotResult =
   | { ok: true; id: string }
-  | { ok: false; error: string; upgradeRequired?: true };
+  | { ok: false; error: string; upgradeRequired?: true; limitReached?: true };
 
 // Creates a bot plus its direct chat and chat member in one atomic batch.
 export const createBot = async (input: unknown): Promise<CreateBotResult> => {
@@ -22,6 +23,18 @@ export const createBot = async (input: unknown): Promise<CreateBotResult> => {
 
   // Creating a bot also provisions its sandbox, so both are paid features.
   if (!(await hasPaidPlan())) return UPGRADE_REQUIRED;
+
+  // Usage ledger: a bot brings a sandbox with it, so cap how many exist and refuse once the period allowance is spent.
+  const usage = await getUsageSummary(userId);
+  const blocked = getBlockReason(usage);
+  if (blocked) return { ok: false, error: blocked, limitReached: true };
+  if (usage.sandboxes.used >= usage.sandboxes.limit) {
+    return {
+      ok: false,
+      error: `You can have up to ${usage.sandboxes.limit} bots (one sandbox each). Delete one to add another.`,
+      limitReached: true,
+    };
+  }
 
   const parsed = createBotSchema.safeParse(input);
   if (!parsed.success) {

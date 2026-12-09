@@ -1,5 +1,6 @@
 "use client";
 
+import { GaugeIcon } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
 import { UserButton } from "@clerk/nextjs";
@@ -80,7 +81,14 @@ export const NavUser = () => {
       render={<div />}
     >
       {isClient ? (
-        <UserButton showName appearance={userButtonAppearance} />
+        <UserButton showName appearance={userButtonAppearance}>
+          {/* Extra menu entry that opens the usage page; Manage account and Sign out stay in place. */}
+          <UserButton.MenuItems>
+            <UserButton.Link label="Usage" labelIcon={<GaugeIcon className="size-4" />} href="/usage" />
+            <UserButton.Action label="manageAccount" />
+            <UserButton.Action label="signOut" />
+          </UserButton.MenuItems>
+        </UserButton>
       ) : (
         <div className="flex size-full items-center justify-between gap-2 p-2 group-data-[collapsible=icon]:p-1">
           <Skeleton className="h-4 flex-1 group-data-[collapsible=icon]:hidden" />

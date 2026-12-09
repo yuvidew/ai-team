@@ -2,8 +2,10 @@ import "server-only";
 
 import { auth } from "@clerk/nextjs/server";
 
+import { PAID_PLAN_SLUG } from "@/lib/usage-limits";
+
 // Slug of the Clerk plan that unlocks every billable feature (bots + sandboxes).
-export const PAID_PLAN = "pro";
+export const PAID_PLAN = PAID_PLAN_SLUG;
 
 // Path of the pricing page; only reachable through the upgrade toast, not the sidebar.
 export const PRICING_PATH = "/pricing";

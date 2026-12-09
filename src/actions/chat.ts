@@ -12,6 +12,7 @@ import { bots, chatMembers, chats } from "@/db/schema";
 import { createGroupChatSchema, updateGroupChatSchema } from "@/db/validators";
 import { requireAuth } from "@/lib/auth-utils";
 import { hasPaidPlan, PAID_PLAN, UPGRADE_REQUIRED } from "@/lib/billing";
+import { getBlockReason, getUsageSummary } from "@/lib/usage";
 import type { aiChat } from "@/trigger/chat";
 
 // Throws unless the signed-in user owns this chat; chatId comes from the browser so it can't be trusted.
@@ -33,6 +34,10 @@ const start = chat.createStartSessionAction<typeof aiChat>("ai-chat");
 // Creates the chat's Trigger session (and first run) for its owner.
 export const startChatSession = async (params: ChatStartSessionParams<typeof aiChat>) => {
   await assertChatOwner(params.chatId);
+  // Usage ledger: no new session once the period allowance is spent (the worker re-checks every message).
+  const { userId } = await auth();
+  const blocked = getBlockReason(await getUsageSummary(userId!));
+  if (blocked) throw new Error(blocked);
   return start(params);
 };
 

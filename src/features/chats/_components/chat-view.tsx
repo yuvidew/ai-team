@@ -36,7 +36,8 @@ import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { Trace } from "@/components/ui/trace";
 import { useAuth } from "@clerk/nextjs";
-import { useUpgradeToast } from "@/hooks/use-upgrade-toast";
+import { checkChatAllowed } from "@/actions/usage";
+import { useLimitToast, useUpgradeToast } from "@/hooks/use-upgrade-toast";
 import { loadTranscript, mintChatAccessToken, startChatSession } from "@/actions/chat";
 import type { HandoffResult } from "@/trigger/handoff-tool";
 import type { aiChat } from "@/trigger/chat";
@@ -188,6 +189,9 @@ const ChatPanel = ({
   transport: TriggerChatTransport;
 }) => {
   const [input, setInput] = useState("");
+  // Error toasts shown by the pre-send usage check (upgrade needed / allowance spent).
+  const showUpgradeToast = useUpgradeToast();
+  const showLimitToast = useLimitToast();
   // Group chats only: the bot that answers the next message (defaults to the first member).
   const [botId, setBotId] = useState(bots[0]?.id ?? "");
   // Bot picked for the nth user message; lets old replies keep their avatar after a reload.
@@ -361,8 +365,15 @@ const ChatPanel = ({
       {/* Same max width and horizontal padding as ConversationContent so both columns line up. */}
       <div className="mx-auto w-full max-w-3xl px-4 pb-4">
         <PromptInput
-          onSubmit={({ text }) => {
+          onSubmit={async ({ text }) => {
             if (!text.trim()) return;
+            // Pre-flight usage check: a toast beats a failed agent run once the plan or allowance is spent.
+            const allowed = await checkChatAllowed();
+            if (!allowed.ok) {
+              if (allowed.upgradeRequired) showUpgradeToast();
+              else showLimitToast(allowed.error);
+              return;
+            }
             send(text, botId);
             setInput("");
           }}
