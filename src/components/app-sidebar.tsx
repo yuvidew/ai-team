@@ -22,6 +22,10 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { BotDialog } from "@/features/home/_components/bot-dialog";
+import {
+  GroupChatDialog,
+  type GroupChatBot,
+} from "@/features/home/_components/group-chat-dialog";
 
 /**
  * @component AppSidebar
@@ -32,11 +36,14 @@ export interface AppSidebarProps {
   search?: React.ReactNode;
   // Server-rendered chat list for the sidebar content.
   children?: React.ReactNode;
+  // The user's bots, offered in the group chat dialog.
+  bots: GroupChatBot[];
 }
 
-export const AppSidebar = ({ search, children }: AppSidebarProps) => {
+export const AppSidebar = ({ search, children, bots }: AppSidebarProps) => {
   // Dialog state lives here so it survives the dropdown closing and unmounting its items.
   const [botDialogOpen, setBotDialogOpen] = useState(false);
+  const [groupDialogOpen, setGroupDialogOpen] = useState(false);
 
   return (
     <Sidebar collapsible="icon">
@@ -56,8 +63,7 @@ export const AppSidebar = ({ search, children }: AppSidebarProps) => {
                   <PlusIcon />
                   Create new bot
                 </DropdownMenuItem>
-                {/* Group chat is not wired up yet; intentionally opens nothing. */}
-                <DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setGroupDialogOpen(true)}>
                   <UsersIcon />
                   Create group chat
                 </DropdownMenuItem>
@@ -67,6 +73,7 @@ export const AppSidebar = ({ search, children }: AppSidebarProps) => {
         </div>
         {search}
         <BotDialog open={botDialogOpen} onOpenChange={setBotDialogOpen} />
+        <GroupChatDialog bots={bots} open={groupDialogOpen} onOpenChange={setGroupDialogOpen} />
       </SidebarHeader>
 
       {/* Server-rendered chat list is passed in as children from the layout. */}

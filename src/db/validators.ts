@@ -1,7 +1,7 @@
 import { createInsertSchema } from "drizzle-zod";
-import type { z } from "zod";
+import { z } from "zod";
 
-import { bots } from "./schema";
+import { bots, chats } from "./schema";
 
 /** Insert schema for the `bots` table, derived from the Drizzle schema. */
 export const insertBotSchema = createInsertSchema(bots, {
@@ -25,3 +25,14 @@ export const createBotSchema = insertBotSchema.pick({
 export const updateBotSchema = createBotSchema;
 
 export type CreateBotInput = z.input<typeof createBotSchema>;
+
+/** Insert schema for the `chats` table, derived from the Drizzle schema. */
+const insertChatSchema = createInsertSchema(chats);
+
+/** A group chat: a required name plus the bots in it. `userId`, `kind` and ids are set by the server. */
+export const createGroupChatSchema = insertChatSchema.pick({ name: true }).extend({
+  name: z.string().trim().min(1, "Name the group").max(50),
+  botIds: z.array(z.string()).min(2, "Pick at least two bots"),
+});
+
+export type CreateGroupChatInput = z.input<typeof createGroupChatSchema>;

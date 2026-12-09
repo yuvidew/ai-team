@@ -7,18 +7,20 @@ import { db } from "@/db";
 import { chats } from "@/db/schema";
 import { requireAuth } from "@/lib/auth-utils";
 
-// A single chat with display fields already resolved from its first member bot.
+// A single chat with display fields already resolved from its member bots.
 export interface ChatDetail {
   id: string;
   name: string;
-  avatar: string;
-  // The first member bot, for editing.
-  bot: { id: string; name: string; job: string; instructions: string | null; avatar: string };
+  kind: "direct" | "group";
+  // Avatar seeds of every member bot, in join order.
+  avatars: string[];
+  // Member bots in join order; a direct chat has exactly one (editable from the header).
+  bots: { id: string; name: string; job: string; instructions: string | null; avatar: string }[];
 }
 
 // Loads one chat by id, scoped to the signed-in Clerk user (taken from the session,
-// never the client) so another user's chat id resolves to null. Group chats are not
-// handled yet: the first member bot supplies the name and avatar.
+// never the client) so another user's chat id resolves to null. Direct chats take the
+// bot's name; group chats use their own name.
 export const getChat = cache(async (chatId: string): Promise<ChatDetail | null> => {
   const { userId } = await requireAuth();
 
@@ -28,7 +30,6 @@ export const getChat = cache(async (chatId: string): Promise<ChatDetail | null> 
       members: {
         with: { bot: true },
         orderBy: (members) => asc(members.joinedAt),
-        limit: 1,
       },
     },
   });
@@ -40,13 +41,14 @@ export const getChat = cache(async (chatId: string): Promise<ChatDetail | null> 
   return {
     id: chat.id,
     name: chat.name ?? bot.name,
-    avatar: bot.avatar,
-    bot: {
-      id: bot.id,
-      name: bot.name,
-      job: bot.job,
-      instructions: bot.instructions,
-      avatar: bot.avatar,
-    },
+    kind: chat.kind,
+    avatars: chat.members.map((m) => m.bot.avatar),
+    bots: chat.members.map(({ bot: b }) => ({
+      id: b.id,
+      name: b.name,
+      job: b.job,
+      instructions: b.instructions,
+      avatar: b.avatar,
+    })),
   };
 });

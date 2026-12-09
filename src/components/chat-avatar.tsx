@@ -11,6 +11,7 @@ export interface ChatAvatarProps {
   seed: string;
   animated?: boolean;
   className?: string;
+  style?: React.CSSProperties;
 }
 
 /**
@@ -23,6 +24,7 @@ export const ChatAvatar = ({
   seed,
   animated = false,
   className,
+  style: inlineStyle,
 }: ChatAvatarProps) => {
   const src = new Avatar(style, {
     seed,
@@ -36,6 +38,7 @@ export const ChatAvatar = ({
       width={32}
       height={32}
       unoptimized
+      style={inlineStyle}
       className={cn("size-8 shrink-0 rounded-full", className)}
     />
   );

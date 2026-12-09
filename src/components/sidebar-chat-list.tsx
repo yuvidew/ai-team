@@ -1,6 +1,6 @@
 import { formatDistanceToNowStrict } from "date-fns";
 
-import { ChatAvatar } from "@/components/chat-avatar";
+import { GroupChatAvatar } from "@/components/group-chat-avatar";
 import { SidebarChatLink } from "@/components/sidebar-chat-link";
 import {
   SidebarGroup,
@@ -26,19 +26,18 @@ export const SidebarChatList = async () => {
           {chats.map((chat) => (
             <SidebarMenuItem key={chat.id}>
               <SidebarChatLink chatId={chat.id} name={chat.name}>
-                <ChatAvatar seed={chat.avatar} />
+                <GroupChatAvatar seeds={chat.avatars} className="size-9" />
                 <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-medium">{chat.name}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                       {formatDistanceToNowStrict(chat.lastMessageAt)}
                     </span>
                   </div>
-                  {chat.lastMessagePreview && (
-                    <span className="truncate text-xs text-muted-foreground">
-                      {chat.lastMessagePreview}
-                    </span>
-                  )}
+                  <span className="truncate text-xs text-muted-foreground">
+                    {chat.lastMessagePreview ??
+                      (chat.avatars.length > 1 ? `${chat.avatars.length} bots` : "No messages yet")}
+                  </span>
                 </div>
               </SidebarChatLink>
             </SidebarMenuItem>

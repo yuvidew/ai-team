@@ -32,11 +32,16 @@ const Chat = async ({ params }: { params: Promise<{ chatId: string }> }) => {
           <ResizablePanel minSize="30%">
             <div className="flex h-full min-w-0 flex-col">
               <ChatHeader chat={chat} />
-              <ChatView chatId={chat.id} />
+              <ChatView chatId={chat.id} kind={chat.kind} bots={chat.bots} />
             </div>
           </ResizablePanel>
-          <ResizableHandle />
-          <ChatSidePanel />
+          {/* Only direct chats have a sandbox desktop to show. */}
+          {chat.kind === "direct" && (
+            <>
+              <ResizableHandle />
+              <ChatSidePanel />
+            </>
+          )}
         </ResizablePanelGroup>
       </DesktopProvider>
     </ChatPanelProvider>

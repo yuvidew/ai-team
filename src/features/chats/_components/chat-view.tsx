@@ -20,13 +20,29 @@ import {
   PromptInput,
   PromptInputBody,
   PromptInputFooter,
+  PromptInputSelect,
+  PromptInputSelectContent,
+  PromptInputSelectItem,
+  PromptInputSelectTrigger,
+  PromptInputSelectValue,
   PromptInputSubmit,
   PromptInputTextarea,
+  PromptInputTools,
 } from "@/components/ai-elements/prompt-input";
+import { ChatAvatar } from "@/components/chat-avatar";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Spinner } from "@/components/ui/spinner";
 import { Trace } from "@/components/ui/trace";
 import { loadTranscript, mintChatAccessToken, startChatSession } from "@/actions/chat";
 import type { aiChat } from "@/trigger/chat";
 import { ScreenshotPreview, ToolCallRow, type ToolPart } from "./tool-call";
+
+// A bot that can answer in this chat.
+export interface ChatBot {
+  id: string;
+  name: string;
+  avatar: string;
+}
 
 // A message part regrouped for display: text, a run of tool calls, or a shown screenshot.
 type Segment =
@@ -65,8 +81,18 @@ const groupParts = (parts: UIMessage["parts"]): Segment[] => {
  * @component ChatView
  * @description Loads the saved transcript for one chat id, then renders the live chat once it is ready.
  * @param chatId Chat whose transcript and Trigger session are used.
+ * @param kind "group" chats get a picker for which bot answers each message.
+ * @param bots Member bots of the chat.
  */
-export const ChatView = ({ chatId }: { chatId: string }) => {
+export const ChatView = ({
+  chatId,
+  kind,
+  bots,
+}: {
+  chatId: string;
+  kind: "direct" | "group";
+  bots: ChatBot[];
+}) => {
   const transport = useTriggerChatTransport<typeof aiChat>({
     task: "ai-chat",
     accessToken: ({ chatId }) => mintChatAccessToken(chatId),
@@ -75,7 +101,16 @@ export const ChatView = ({ chatId }: { chatId: string }) => {
   const { messages, isLoading } = useLoadTranscript(chatId, loadTranscript, { transport });
 
   if (isLoading) return null;
-  return <ChatPanel key={chatId} chatId={chatId} initialMessages={messages} transport={transport} />;
+  return (
+    <ChatPanel
+      key={chatId}
+      chatId={chatId}
+      kind={kind}
+      bots={bots}
+      initialMessages={messages}
+      transport={transport}
+    />
+  );
 };
 
 /**
@@ -84,20 +119,29 @@ export const ChatView = ({ chatId }: { chatId: string }) => {
  */
 const ChatPanel = ({
   chatId,
+  kind,
+  bots,
   initialMessages,
   transport,
 }: {
   chatId: string;
+  kind: "direct" | "group";
+  bots: ChatBot[];
   initialMessages: UIMessage[];
   transport: TriggerChatTransport;
 }) => {
   const [input, setInput] = useState("");
-  const { messages, sendMessage, status, stop } = useChat({
+  // Group chats only: the bot that answers the next message (defaults to the first member).
+  const [botId, setBotId] = useState(bots[0]?.id ?? "");
+  const { messages, sendMessage, status, stop, error } = useChat({
     id: chatId,
     messages: initialMessages,
     transport,
     resume: initialMessages.length > 0,
   });
+  // True from sending until the assistant's first streamed part arrives.
+  const isWaiting =
+    status === "submitted" || (status === "streaming" && messages.at(-1)?.role === "user");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -126,6 +170,19 @@ const ChatPanel = ({
               </MessageContent>
             </Message>
           ))}
+          {isWaiting && (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Spinner /> Thinking…
+            </div>
+          )}
+          {/* A failed turn (agent run crashed, session error) is shown instead of hanging silently. */}
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {error.message || "Something went wrong. Please try again."}
+              </AlertDescription>
+            </Alert>
+          )}
         </ConversationContent>
         <ConversationScrollButton />
       </Conversation>
@@ -134,7 +191,8 @@ const ChatPanel = ({
         <PromptInput
           onSubmit={({ text }) => {
             if (!text.trim()) return;
-            sendMessage({ text });
+            // In group chats the chosen bot rides along as per-message transport metadata.
+            sendMessage({ text }, kind === "group" ? { metadata: { botId } } : undefined);
             setInput("");
           }}
         >
@@ -144,7 +202,39 @@ const ChatPanel = ({
               onChange={(e) => setInput(e.currentTarget.value)}
             />
           </PromptInputBody>
-          <PromptInputFooter className="justify-end">
+          <PromptInputFooter className="justify-between">
+            {kind === "group" ? (
+              <PromptInputTools>
+                <PromptInputSelect
+                  value={botId}
+                  onValueChange={(value) => value && setBotId(String(value))}
+                >
+                  <PromptInputSelectTrigger aria-label="Bot to talk to">
+                    <PromptInputSelectValue>
+                      {(value: string) => {
+                        const bot = bots.find((b) => b.id === value);
+                        return bot ? (
+                          <span className="flex items-center gap-2">
+                            <ChatAvatar seed={bot.avatar} className="size-5" />
+                            {bot.name}
+                          </span>
+                        ) : null;
+                      }}
+                    </PromptInputSelectValue>
+                  </PromptInputSelectTrigger>
+                  <PromptInputSelectContent>
+                    {bots.map((bot) => (
+                      <PromptInputSelectItem key={bot.id} value={bot.id}>
+                        <ChatAvatar seed={bot.avatar} className="size-5" />
+                        {bot.name}
+                      </PromptInputSelectItem>
+                    ))}
+                  </PromptInputSelectContent>
+                </PromptInputSelect>
+              </PromptInputTools>
+            ) : (
+              <span />
+            )}
             <PromptInputSubmit
               status={status}
               onStop={stop}

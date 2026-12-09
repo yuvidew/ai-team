@@ -4,7 +4,7 @@ import { SearchIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { ChatAvatar } from "@/components/chat-avatar";
+import { GroupChatAvatar } from "@/components/group-chat-avatar";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -25,7 +25,7 @@ export interface ChatSearchProps {
 /**
  * @component ChatSearch
  * @description Input-styled search button that opens a command dialog listing the user's chats. Also opens with Cmd/Ctrl + K.
- * @param chats The signed-in user's chats (each already resolved to its first bot's avatar).
+ * @param chats The signed-in user's chats (each already resolved to its member avatars).
  */
 export const ChatSearch = ({ chats }: ChatSearchProps) => {
   const router = useRouter();
@@ -86,7 +86,7 @@ export const ChatSearch = ({ chats }: ChatSearchProps) => {
                   keywords={[chat.name, chat.lastMessagePreview ?? ""]}
                   onSelect={() => handleSelect(chat.id)}
                 >
-                  <ChatAvatar seed={chat.avatar} />
+                  <GroupChatAvatar seeds={chat.avatars} />
                   {chat.name}
                 </CommandItem>
               ))}

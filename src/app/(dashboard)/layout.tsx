@@ -6,6 +6,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarChatList } from "@/components/sidebar-chat-list";
 import { SidebarChatSearch } from "@/components/sidebar-chat-search";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { getUserBots } from "@/queries/bots";
 
 // Tab title for every dashboard page; the favicon comes from app/icon.svg.
 export const metadata: Metadata = { title: "AI Teams" };
@@ -19,9 +20,13 @@ const DashboardShell = async ({ children }: { children: React.ReactNode }) => {
   // No cookie yet (first visit) means open; the cookie stores "true" or "false".
   const defaultOpen = cookieStore.get("sidebar_state")?.value !== "false";
 
+  // Bots for the group chat dialog; refreshed by the layout revalidation after bot changes.
+  const bots = await getUserBots();
+
   return (
     <SidebarProvider defaultOpen={defaultOpen}>
       <AppSidebar
+        bots={bots}
         search={
           <Suspense>
             <SidebarChatSearch />
