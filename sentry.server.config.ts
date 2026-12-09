@@ -8,4 +8,6 @@ Sentry.init({
   // Attaches local variable values to stack frames for easier debugging.
   includeLocalVariables: true,
 
+  // Sentry.logger.* is on by default in SDK v11; also forward warn/error console output as structured logs.
+  integrations: [Sentry.consoleLoggingIntegration({ levels: ["warn", "error"] })],
 });

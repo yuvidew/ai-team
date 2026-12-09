@@ -1,5 +1,6 @@
 "use server";
 
+import * as Sentry from "@sentry/nextjs";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { db } from "@/db";
@@ -22,13 +23,20 @@ export const createBot = async (input: unknown): Promise<CreateBotResult> => {
   const { userId } = await requireAuth();
 
   // Creating a bot also provisions its sandbox, so both are paid features.
-  if (!(await hasPaidPlan())) return UPGRADE_REQUIRED;
+  if (!(await hasPaidPlan())) {
+    Sentry.logger.info("createBot blocked: paid plan required", { userId });
+    return UPGRADE_REQUIRED;
+  }
 
   // Usage ledger: a bot brings a sandbox with it, so cap how many exist and refuse once the period allowance is spent.
   const usage = await getUsageSummary(userId);
   const blocked = getBlockReason(usage);
-  if (blocked) return { ok: false, error: blocked, limitReached: true };
+  if (blocked) {
+    Sentry.logger.warn("createBot blocked: usage limit reached", { userId, reason: blocked });
+    return { ok: false, error: blocked, limitReached: true };
+  }
   if (usage.sandboxes.used >= usage.sandboxes.limit) {
+    Sentry.logger.warn("createBot blocked: sandbox cap reached", { userId, limit: usage.sandboxes.limit });
     return {
       ok: false,
       error: `You can have up to ${usage.sandboxes.limit} bots (one sandbox each). Delete one to add another.`,
@@ -38,6 +46,7 @@ export const createBot = async (input: unknown): Promise<CreateBotResult> => {
 
   const parsed = createBotSchema.safeParse(input);
   if (!parsed.success) {
+    Sentry.logger.warn("createBot validation failed", { userId, issue: parsed.error.issues[0]?.message ?? "unknown" });
     return {
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Invalid bot details",
@@ -55,7 +64,12 @@ export const createBot = async (input: unknown): Promise<CreateBotResult> => {
   let sandboxId: string;
   try {
     sandboxId = await createBotSandbox(botId);
-  } catch {
+  } catch (error) {
+    Sentry.logger.error("createBot sandbox creation failed", {
+      userId,
+      botId,
+      reason: error instanceof Error ? error.message : String(error),
+    });
     return { ok: false, error: "Couldn't create the bot's sandbox" };
   }
 
@@ -73,10 +87,18 @@ export const createBot = async (input: unknown): Promise<CreateBotResult> => {
       db.insert(chatMembers).values({ chatId, botId }),
     ]);
   } catch (error) {
+    Sentry.logger.error("createBot db write failed, rolling back sandbox", {
+      userId,
+      botId,
+      sandboxId,
+      reason: error instanceof Error ? error.message : String(error),
+    });
     // Avoid leaking an orphaned sandbox when the DB write fails.
     await deleteBotSandbox(sandboxId).catch(() => {});
     throw error;
   }
+
+  Sentry.logger.info("Bot created", { userId, botId, chatId, sandboxId });
 
   // Re-renders the dashboard layout so the sidebar chat list picks up the new chat.
   revalidatePath("/", "layout");
@@ -93,10 +115,14 @@ export const updateBot = async (
 ): Promise<UpdateBotResult> => {
   const { userId } = await requireAuth();
 
-  if (!(await hasPaidPlan())) return UPGRADE_REQUIRED;
+  if (!(await hasPaidPlan())) {
+    Sentry.logger.info("updateBot blocked: paid plan required", { userId, botId });
+    return UPGRADE_REQUIRED;
+  }
 
   const parsed = updateBotSchema.safeParse(input);
   if (!parsed.success) {
+    Sentry.logger.warn("updateBot validation failed", { userId, botId, issue: parsed.error.issues[0]?.message ?? "unknown" });
     return {
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Invalid bot details",
@@ -112,10 +138,14 @@ export const updateBot = async (
     .where(and(eq(bots.id, botId), eq(bots.userId, userId)))
     .returning({ id: bots.id });
 
-  if (updated.length === 0) return { ok: false, error: "Bot not found" };
+  if (updated.length === 0) {
+    Sentry.logger.warn("updateBot: bot not found for user", { userId, botId });
+    return { ok: false, error: "Bot not found" };
+  }
 
   // Refreshes the sidebar list and the chat header.
   revalidatePath("/", "layout");
+  Sentry.logger.info("Bot updated", { userId, botId });
 
   return { ok: true };
 };
@@ -132,13 +162,22 @@ export const deleteBot = async (botId: string): Promise<DeleteBotResult> => {
     where: and(eq(bots.id, botId), eq(bots.userId, userId)),
     columns: { id: true, sandboxId: true },
   });
-  if (!bot) return { ok: false, error: "Bot not found" };
+  if (!bot) {
+    Sentry.logger.warn("deleteBot: bot not found for user", { userId, botId });
+    return { ok: false, error: "Bot not found" };
+  }
 
   // Sandbox goes first: if it can't be deleted the bot stays, so nothing is orphaned.
   if (bot.sandboxId) {
     try {
       await deleteBotSandbox(bot.sandboxId);
-    } catch {
+    } catch (error) {
+      Sentry.logger.error("deleteBot sandbox deletion failed", {
+        userId,
+        botId,
+        sandboxId: bot.sandboxId,
+        reason: error instanceof Error ? error.message : String(error),
+      });
       return { ok: false, error: "Couldn't delete the bot's sandbox" };
     }
   }
@@ -161,6 +200,7 @@ export const deleteBot = async (botId: string): Promise<DeleteBotResult> => {
   ]);
 
   revalidatePath("/", "layout");
+  Sentry.logger.info("Bot deleted", { userId, botId });
 
   return { ok: true };
 };

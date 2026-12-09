@@ -6,6 +6,7 @@ Sentry.init({
   dsn: process.env.SENTRY_DSN,
   // Default integrations are off: the worker is not a web server, so only errors we report explicitly are sent.
   defaultIntegrations: false,
+  // Sentry.logger.* is on by default in SDK v11; logs are flushed with the run (see onWait / onSuccess / onFailure below).
   environment: process.env.NODE_ENV === "production" ? "production" : "development",
 });
 
@@ -21,6 +22,11 @@ tasks.onFailure(async ({ ctx, error, payload }) => {
     Sentry.captureException(error);
   });
   // The process can be frozen or exit right after a failed run, so push the event out now.
+  await Sentry.flush(5000);
+});
+
+// Logs buffer in memory, so push them out when a run finishes successfully too.
+tasks.onSuccess(async () => {
   await Sentry.flush(5000);
 });
 

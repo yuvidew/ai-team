@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/node";
 import { tool } from "ai";
 import { z } from "zod";
 
@@ -52,11 +53,21 @@ const meterTools = <T extends Record<string, unknown>>(tools: T, meter?: Sandbox
       ...(def as object),
       execute: async (...args: unknown[]) => {
         if (meter.remainingSeconds() <= 0) {
+          Sentry.logger.warn("Tool refused: sandbox allowance used up", { tool: name });
           throw new Error("The sandbox time allowance for this billing period is used up. Tell the user.");
         }
         const startedAt = Date.now();
         try {
-          return await original(...args);
+          const result = await original(...args);
+          Sentry.logger.info("Sandbox tool call", { tool: name, durationMs: Date.now() - startedAt, ok: true });
+          return result;
+        } catch (error) {
+          Sentry.logger.error("Sandbox tool call failed", {
+            tool: name,
+            durationMs: Date.now() - startedAt,
+            reason: error instanceof Error ? error.message : String(error),
+          });
+          throw error;
         } finally {
           // At least one second per call, so many tiny calls can't be free.
           await meter.record(Math.max(1, Math.ceil((Date.now() - startedAt) / 1000)));

@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/node";
 import { tool } from "ai";
 import { z } from "zod";
 
@@ -35,7 +36,11 @@ export const createHandoffTool = (colleagues: HandoffTarget[]) => {
       }),
       execute: async ({ bot, reason }): Promise<HandoffResult> => {
         const target = colleagues.find((c) => c.name === bot);
-        if (!target) return { ok: false, error: `${bot} is not in this group` };
+        if (!target) {
+          Sentry.logger.warn("Handoff to unknown bot", { target: bot });
+          return { ok: false, error: `${bot} is not in this group` };
+        }
+        Sentry.logger.info("Handoff", { toBotId: target.id, toBotName: target.name, reason });
         return { ok: true, botId: target.id, botName: target.name, reason };
       },
     }),

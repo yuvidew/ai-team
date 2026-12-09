@@ -1,4 +1,5 @@
 import { anthropic } from "@ai-sdk/anthropic";
+import * as Sentry from "@sentry/node";
 import { chat } from "@trigger.dev/sdk/ai";
 import { hasToolCall, stepCountIs } from "ai";
 import { z } from "zod";
@@ -32,26 +33,52 @@ export const aiChat = chat.agent({
       where: eq(chats.id, chatId),
       with: { members: { with: { bot: true }, orderBy: (m) => asc(m.joinedAt) } },
     });
-    if (!row) throw new Error("Chat not found");
+    if (!row) {
+      Sentry.logger.error("Chat run: chat row missing", { chatId });
+      throw new Error("Chat not found");
+    }
 
     // Direct chats always use their one bot; group chats reply as the bot picked for this turn.
     const bot =
       row.kind === "group"
         ? row.members.find((m) => m.botId === clientData?.botId)?.bot
         : row.members[0]?.bot;
-    if (!bot) throw new Error(row.kind === "group" ? "Pick a bot from this group" : "Chat not found");
+    if (!bot) {
+      Sentry.logger.error("Chat run: no bot resolved for turn", {
+        chatId,
+        kind: row.kind,
+        requestedBotId: clientData?.botId ?? "",
+      });
+      throw new Error(row.kind === "group" ? "Pick a bot from this group" : "Chat not found");
+    }
 
     // Usage ledger gate: the hard stop for every message, whatever the client did. Free users and
     // users who spent their period allowance get an error instead of a model call.
     const userId = row.userId;
     const usage = await getUsageSummary(userId);
     const blocked = getBlockReason(usage);
-    if (blocked) throw new Error(blocked);
+    if (blocked) {
+      Sentry.logger.warn("Chat run blocked by usage ledger", { userId, chatId, botId: bot.id, reason: blocked });
+      throw new Error(blocked);
+    }
+    Sentry.logger.info("Chat turn started", {
+      userId,
+      chatId,
+      botId: bot.id,
+      kind: row.kind,
+      messageCount: messages.length,
+      hasSandbox: Boolean(bot.sandboxId),
+      tokensUsed: usage.aiTokens.used,
+      sandboxSecondsUsed: usage.sandboxSeconds.used,
+    });
 
     // Sandbox seconds this run may still spend; shrinks as tools and wake-ups are charged.
     let sandboxSecondsLeft = usage.sandboxSeconds.limit - usage.sandboxSeconds.used;
     const chargeSandbox = async (seconds: number) => {
       sandboxSecondsLeft -= seconds;
+      if (sandboxSecondsLeft <= 0) {
+        Sentry.logger.warn("Sandbox allowance exhausted during turn", { userId, chatId, botId: bot.id });
+      }
       await recordUsage({ userId, kind: "sandbox_seconds", amount: seconds, botId: bot.id, chatId });
     };
     // Waking a stopped sandbox costs its idle tail (until auto-stop) on top of the work done in it.
@@ -113,6 +140,7 @@ export const aiChat = chat.agent({
           0,
         );
         await recordUsage({ userId, kind: "ai_tokens", amount: tokens, botId: bot.id, chatId });
+        Sentry.logger.info("Chat turn finished", { userId, chatId, botId: bot.id, steps: steps.length, tokens });
       },
     });
   },

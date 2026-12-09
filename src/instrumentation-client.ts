@@ -11,8 +11,8 @@ Sentry.init({
   replaysSessionSampleRate: 0.1,
   replaysOnErrorSampleRate: 1.0,
 
-
-  integrations: [Sentry.replayIntegration()],
+  // Sentry.logger.* is on by default in SDK v11; the console integration also forwards warn/error as logs.
+  integrations: [Sentry.replayIntegration(), Sentry.consoleLoggingIntegration({ levels: ["warn", "error"] })],
 });
 
 // Instruments App Router navigations as client-side transactions.

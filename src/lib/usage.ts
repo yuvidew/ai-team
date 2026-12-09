@@ -1,4 +1,5 @@
 import { createClerkClient } from "@clerk/backend";
+import * as Sentry from "@sentry/node";
 import { and, count, eq, gte, lt, sql } from "drizzle-orm";
 
 import { db } from "@/db";
@@ -41,16 +42,26 @@ export const getUsageWindow = (anchor: Date, now = new Date()): UsageWindow => {
 // or Clerk can't be reached (no secret key in this runtime, network error).
 const fetchPeriodFromClerk = async (userId: string) => {
   const secretKey = process.env.CLERK_SECRET_KEY;
-  if (!secretKey) return undefined;
+  if (!secretKey) {
+    Sentry.logger.warn("Clerk billing lookup skipped: CLERK_SECRET_KEY missing", { userId });
+    return undefined;
+  }
   try {
     const clerk = createClerkClient({ secretKey });
     const subscription = await clerk.billing.getUserBillingSubscription(userId);
     const item = subscription.subscriptionItems.find(
       (i) => i.plan?.slug === PAID_PLAN_SLUG && (i.status === "active" || i.status === "past_due") && i.periodEnd,
     );
-    if (!item || !item.periodEnd) return null;
+    if (!item || !item.periodEnd) {
+      Sentry.logger.info("No active paid subscription in Clerk", { userId });
+      return null;
+    }
     return { periodStart: new Date(item.periodStart), periodEnd: new Date(item.periodEnd) };
-  } catch {
+  } catch (error) {
+    Sentry.logger.error("Clerk billing lookup failed", {
+      userId,
+      reason: error instanceof Error ? error.message : String(error),
+    });
     return undefined;
   }
 };
@@ -73,14 +84,17 @@ export const getBillingPeriod = async (userId: string, force = false): Promise<B
       .insert(billingPeriods)
       .values({ userId, ...fresh })
       .onConflictDoUpdate({ target: billingPeriods.userId, set: { ...fresh, updatedAt: now } });
+    Sentry.logger.debug("Billing period refreshed from Clerk", { userId, forced: force });
     return fresh;
   }
   // Clerk says there is no paid plan: drop the stale copy so the worker stops treating them as paid.
   if (fresh === null) {
     await db.delete(billingPeriods).where(eq(billingPeriods.userId, userId));
+    Sentry.logger.info("Stale billing period dropped: user is no longer on the paid plan", { userId });
     return null;
   }
   // Clerk unreachable: keep going on the stale copy rather than locking out a paying user.
+  Sentry.logger.warn("Using stale billing period: Clerk unreachable", { userId, hasCached: Boolean(cached) });
   return cached ? { periodStart: cached.periodStart, periodEnd: cached.periodEnd } : null;
 };
 
@@ -95,6 +109,13 @@ export const recordUsage = async (entry: {
   const amount = Math.round(entry.amount);
   if (amount <= 0) return;
   await db.insert(usageEvents).values({ ...entry, amount });
+  Sentry.logger.info("Usage recorded", {
+    userId: entry.userId,
+    kind: entry.kind,
+    amount,
+    botId: entry.botId ?? "",
+    chatId: entry.chatId ?? "",
+  });
 };
 
 export type UsageItem = { used: number; limit: number };

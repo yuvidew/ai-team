@@ -1,4 +1,5 @@
 import { Daytona } from "@daytona/sdk";
+import * as Sentry from "@sentry/node";
 
 import { MEMORY_FILE } from "@/lib/bot-prompt";
 import { SANDBOX_AUTO_STOP_MINUTES } from "@/lib/usage-limits";
@@ -10,6 +11,7 @@ const daytona = new Daytona();
 
 // Provisions one sandbox for a bot and returns its id, seeded with a blank memory file.
 export const createBotSandbox = async (botId: string) => {
+  const startedAt = Date.now();
   const sandbox = await daytona.v0.create({
     name: `bot-${botId}`,
     labels: { botId },
@@ -23,9 +25,15 @@ export const createBotSandbox = async (botId: string) => {
     if (res.exitCode !== 0) throw new Error(`Couldn't create ${MEMORY_FILE}: ${res.result}`);
   } catch (error) {
     // Don't leak a half-initialized sandbox; the caller sees the failure and reports it.
+    Sentry.logger.error("Sandbox init failed, deleting it", {
+      botId,
+      sandboxId: sandbox.id,
+      reason: error instanceof Error ? error.message : String(error),
+    });
     await daytona.v0.delete(sandbox).catch(() => {});
     throw error;
   }
+  Sentry.logger.info("Sandbox created", { botId, sandboxId: sandbox.id, durationMs: Date.now() - startedAt });
   return sandbox.id;
 };
 
@@ -34,8 +42,16 @@ export const deleteBotSandbox = async (sandboxId: string) => {
   try {
     const sandbox = await daytona.v0.get(sandboxId);
     await daytona.v0.delete(sandbox);
+    Sentry.logger.info("Sandbox deleted", { sandboxId });
   } catch (error) {
-    if ((error as { statusCode?: number })?.statusCode === 404) return;
+    if ((error as { statusCode?: number })?.statusCode === 404) {
+      Sentry.logger.info("Sandbox already gone (404)", { sandboxId });
+      return;
+    }
+    Sentry.logger.error("Sandbox deletion failed", {
+      sandboxId,
+      reason: error instanceof Error ? error.message : String(error),
+    });
     throw error;
   }
 };
@@ -48,7 +64,10 @@ export type BotSandbox = Awaited<ReturnType<typeof daytona.v0.get>>;
 export const getBotSandbox = async (sandboxId: string, onWake?: () => Promise<void> | void): Promise<BotSandbox> => {
   const sandbox = await daytona.v0.get(sandboxId);
   if (sandbox.state !== "started") {
+    const startedAt = Date.now();
+    Sentry.logger.info("Waking stopped sandbox", { sandboxId, state: String(sandbox.state) });
     await sandbox.start(120);
+    Sentry.logger.info("Sandbox woke", { sandboxId, durationMs: Date.now() - startedAt });
     await onWake?.();
   }
   return sandbox;
@@ -62,7 +81,10 @@ export const readBotMemory = async (sandbox: BotSandbox) => {
   try {
     const buf = await sandbox.fs.downloadFile(MEMORY_FILE);
     return buf.toString("utf-8").slice(0, MAX_MEMORY_CHARS);
-  } catch {
+  } catch (error) {
+    Sentry.logger.warn("Bot memory read failed, treating as empty", {
+      reason: error instanceof Error ? error.message : String(error),
+    });
     return "";
   }
 };
@@ -70,6 +92,7 @@ export const readBotMemory = async (sandbox: BotSandbox) => {
 // Replaces a bot's memory file with the given full contents.
 export const writeBotMemory = async (sandbox: BotSandbox, content: string) => {
   await sandbox.fs.uploadFile(Buffer.from(content, "utf-8"), MEMORY_FILE);
+  Sentry.logger.info("Bot memory written", { sandboxId: sandbox.id, chars: content.length });
 };
 
 // Port noVNC listens on once `computerUse.start()` has run.
